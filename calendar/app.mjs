@@ -126,12 +126,12 @@ function openEditor(e=null){if(busy||blocked||sheet.open||sheetClosing)return;ed
 for(const [id,title] of Object.entries(CATEGORIES)){for(const target of ["category","filter"]){const o=node("option","",title);o.value=id;$(target).append(o)}const chip=node("button","category-chip cat-"+id,title);chip.type="button";chip.dataset.category=id;chip.onclick=()=>{$("category").value=id;paintCategories()};$("categoryChoices").append(chip)}
 $("category").onchange=paintCategories;$("date").onchange=editorContext;$("clearFilters").onclick=()=>{$("search").value="";$("filter").value="all";render()};
 // Virtual rows keep the entire supported year range scrollable without thousands of DOM nodes.
-const WHEEL_ROW=44,WHEEL_MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const WHEEL_ROW=34,WHEEL_MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 const wheelDate={day:1,month:1,year:2026};
 const wheelDays=()=>new Date(Date.UTC(wheelDate.year,wheelDate.month,0)).getUTCDate();
 const wheelSpecs={day:{el:$("jumpDay"),min:1,max:wheelDays,format:n=>String(n)},month:{el:$("jumpMonth"),min:1,max:()=>12,format:n=>WHEEL_MONTHS[n-1]},year:{el:$("jumpYear"),min:1900,max:()=>9999,format:n=>String(n)}};
 const wheelClamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-const wheelTimers=new Map();
+const wheelTimers=new Map(),wheelRemainders=new Map();
 function wheelWriteDate(){$("jumpDate").value=String(wheelDate.year).padStart(4,"0")+"-"+String(wheelDate.month).padStart(2,"0")+"-"+String(wheelDate.day).padStart(2,"0")}
 function paintWheel(key,position=false){
  const w=wheelSpecs[key],max=w.max(),value=wheelClamp(wheelDate[key],w.min,max),track=w.el.firstElementChild,index=value-w.min;
@@ -152,8 +152,18 @@ function changeWheel(key,value,position=true){
  paintWheel(key,position);wheelWriteDate();
 }
 function readWheel(key){const w=wheelSpecs[key];return wheelClamp(Math.round(w.el.scrollTop/WHEEL_ROW)+w.min,w.min,w.max())}
-function clearWheelTimers(){for(const timer of wheelTimers.values())clearTimeout(timer);wheelTimers.clear()}
+function clearWheelTimers(){for(const timer of wheelTimers.values())clearTimeout(timer);wheelTimers.clear();wheelRemainders.clear()}
 for(const [key,w] of Object.entries(wheelSpecs)){
+ // Desktop mouse/trackpad deltas are normalized; touch uses native momentum scrolling.
+ w.el.addEventListener("wheel",e=>{
+  if(!$("dateDialog").open||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+  e.preventDefault();
+  const pixels=e.deltaY*(e.deltaMode===1?WHEEL_ROW:e.deltaMode===2?w.el.clientHeight:1);
+  const total=(wheelRemainders.get(key)||0)+pixels,steps=Math.trunc(total/WHEEL_ROW);
+  wheelRemainders.set(key,total-steps*WHEEL_ROW);
+  if(!steps)return;
+  clearTimeout(wheelTimers.get(key));changeWheel(key,readWheel(key)+steps);
+ },{passive:false});
  w.el.addEventListener("scroll",()=>{
   if(!$("dateDialog").open)return;
   changeWheel(key,readWheel(key),false);

@@ -17,10 +17,10 @@ const server=createServer({key:await readFile('/tmp/g-calendar-key.pem'),cert:aw
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='https://localhost:'+server.address().port+'/';
 const waitReady=async(p)=>{await p.locator('#grid .day').first().waitFor();await p.waitForFunction(()=>!document.querySelector('#add').disabled);};
 async function chooseWheel(p,key,target){
- const el=p.locator('#jump'+key);const n=Number(await el.getAttribute('aria-valuenow'));const delta=target-n;
- if(delta!==0){const box=await el.boundingBox();await p.mouse.move(box.x+box.width/2,box.y+box.height/2);await p.mouse.wheel(0,delta*44)}
+ const el=p.locator('#jump'+key);const n=Number(await el.getAttribute('aria-valuenow'));const delta=target-n;const step=await el.evaluate(x=>parseFloat(getComputedStyle(x).getPropertyValue('--wheel-row')));assert.equal(step,34);
+ if(delta!==0){const box=await el.boundingBox();await p.mouse.move(box.x+box.width/2,box.y+box.height/2);await p.mouse.wheel(0,delta*step)}
  await p.waitForFunction(([key,target])=>Number(document.getElementById('jump'+key).getAttribute('aria-valuenow'))===target,[key,target]);
- await p.waitForFunction(([key,target])=>{const el=document.getElementById('jump'+key);return Math.abs(el.scrollTop-(target-Number(el.getAttribute('aria-valuemin')))*44)<1},[key,target]);
+ await p.waitForFunction(([key,target])=>{const el=document.getElementById('jump'+key);return Math.abs(el.scrollTop-(target-Number(el.getAttribute('aria-valuemin')))*parseFloat(getComputedStyle(el).getPropertyValue('--wheel-row')))<1},[key,target]);
 }
 async function setDate(p,date='2026-12-09'){await p.locator('#jump').click();if(await p.locator('#jumpYear').count()){const [year,month,day]=date.split('-').map(Number);await chooseWheel(p,'Year',year);await chooseWheel(p,'Month',month);await chooseWheel(p,'Day',day);assert.equal(await p.locator('#jumpDate').inputValue(),date)}else await p.locator('#jumpDate').fill(date);await p.locator('#jumpForm .save').click();await p.locator('#dateDialog').waitFor({state:'hidden'});}
 async function noOverflow(p){assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'document overflow');}
@@ -60,7 +60,7 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).color),'rgb(139, 202, 255)');
  assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
  const wheelGeometry=await p.locator('.date-wheel').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect(),r=el.querySelector('[data-current=true]').getBoundingClientRect();return {height:b.height,center:Math.abs(b.y+b.height/2-r.y-r.height/2),rows:el.querySelectorAll('.wheel-item').length}}));
- for(const g of wheelGeometry){assert.equal(g.height,132);assert.ok(g.center<1,JSON.stringify(g));assert.ok(g.rows<=9)}
+ for(const g of wheelGeometry){assert.equal(g.height,102);assert.ok(g.center<1,JSON.stringify(g));assert.ok(g.rows<=9)}
  await capture(p,name+'-'+width+'-date-wheel');
  await chooseWheel(p,'Day',31);await chooseWheel(p,'Month',2);assert.equal(await p.locator('#jumpDate').inputValue(),'2026-02-28');
  await p.locator('#jumpYear').press('ArrowDown');await p.locator('#jumpYear').press('ArrowDown');await chooseWheel(p,'Day',29);assert.equal(await p.locator('#jumpDate').inputValue(),'2028-02-29');
