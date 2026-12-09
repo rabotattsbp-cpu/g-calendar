@@ -1,0 +1,55 @@
+name: G Security - secret audit
+on:
+  push:
+    branches: [security/gitleaks-audit, main]
+    paths:
+      - '.github/workflows/g-security-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify repository and run two scans
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse --is-shallow-repository)" = false
+          echo "Remote branches: $(git for-each-ref --format='%(refname)' refs/remotes/origin | wc -l)"
+          echo "Reachable commits: $(git rev-list --all --count)"
+          image=ghcr.io/gitleaks/gitleaks@sha256:b109bc5f8f76a38196a3e413704fc5b9e3c32360bce4e4b603bd6f45b3721dbb
+          docker pull "$image"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          printf '[extend]\nuseDefault = true\n' > "$tmp/config.toml"
+          touch "$tmp/.gitleaksignore"
+          chmod 755 "$tmp"
+          chmod 644 "$tmp/config.toml" "$tmp/.gitleaksignore"
+          scan() {
+            local label="$1"; shift
+            local rc=0
+            docker run --rm --network none --read-only --tmpfs /tmp \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+              -v "$GITHUB_WORKSPACE:/repo:ro" -v "$tmp:/audit:ro" \
+              "$image" "$@" --config=/audit/config.toml --gitleaks-ignore-path=/audit \
+              --redact=100 --exit-code=42 --no-banner --max-archive-depth=2 /repo \
+              >"$tmp/$label.log" 2>&1 || rc=$?
+            case "$rc" in
+              0) echo "$label: PASS";;
+              42) echo "::error::$label: potential secrets found (details withheld)";;
+              *) echo "::error::$label: scanner execution failed ($rc; details withheld)";;
+            esac
+            return "$rc"
+          }
+          history=0
+          snapshot=0
+          scan history git --log-opts="--all --full-history" || history=$?
+          scan snapshot dir || snapshot=$?
+          test "$history" -eq 0 && test "$snapshot" -eq 0
