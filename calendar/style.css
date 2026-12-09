@@ -41,7 +41,7 @@ input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{
 @media(max-width:480px){#editor{max-width:100%;width:100%;min-width:0;max-height:calc(100dvh - max(12px,env(safe-area-inset-top)));padding:10px max(16px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));overflow-y:auto;overflow-x:hidden}#editor .sheet-handle{margin-bottom:6px}}
 @media(max-width:360px){.version-label{display:inline-block;font-size:9px;line-height:1}#editor{padding-inline:12px}#editor .category-chip{padding-inline:7px}}
 
-/* 0.4.9 — visual alignment: shared stroke icons, stable baselines, touch controls. */
+/* 0.5.0 — visual alignment: shared stroke icons, stable baselines, touch controls. */
 .control-icon{display:block;width:22px;height:22px;flex:none;pointer-events:none}
 .month>button,#add,#clearFilters,#editor #cancel,#dateDialog #closeJump{display:grid;place-items:center;padding:0;line-height:1;flex-shrink:0}
 #add .control-icon{width:26px;height:26px;stroke-width:2.2}
@@ -63,7 +63,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 
 @media(max-width:360px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}}
 
-/* 0.4.9 QA: preserve complete Russian filter labels on narrow screens. */
+/* 0.5.0 QA: preserve complete Russian filter labels on narrow screens. */
 .filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(178px,1fr)}
 .filters #filter{padding-inline-start:9px}
 .filters:has(#clearFilters:not([hidden])){grid-template-columns:minmax(0,1fr) 44px;gap:8px}
@@ -73,5 +73,21 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 @media(max-width:375px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr)}}
 .grid.year .mini small{text-transform:none}
 
-/* 0.4.9: localized backup picker and stable week labels */
+/* 0.5.0: localized backup picker and stable week labels */
 .data-panel .restore-label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}.data-panel .restore-button{width:100%;min-height:44px;text-align:center}.month h1{overflow-wrap:normal}
+
+/* Event editor sheet — isolated from the calendar and date picker. */
+#editor{--champagne:#E8D7A8;--sheet-y:0px;transform:translateY(var(--sheet-y));}
+#editor[open]{transition:transform 300ms cubic-bezier(.22,.8,.25,1)}
+#editor[open].sheet-enter,#editor[open].sheet-closing{transform:translateY(calc(100% + 24px))}
+#editor[open].sheet-dragging{transition:none}
+#editor::backdrop{background:rgba(3,9,18,.76);opacity:1;transition:opacity 260ms ease}
+#editor.sheet-enter::backdrop,#editor.sheet-closing::backdrop{opacity:0}
+#editor #cancel{color:var(--champagne);background:#1b283a;border:1px solid var(--champagne);box-shadow:none}
+#editor #cancel:focus-visible,#editor #sheetHandle:focus-visible{outline:2px solid var(--champagne);outline-offset:3px;box-shadow:none}
+#editor #sheetHandle{display:block;position:relative;width:min(144px,65%);height:44px;min-height:44px;padding:0;margin:-10px auto 0;background:transparent;border:0;border-radius:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;filter:none}
+#editor #sheetHandle::before{content:"";position:absolute;top:calc(50% - 2px);left:calc(50% - 17px);width:34px;height:4px;border-radius:9px;background:#8192a8;pointer-events:none}
+#editor.sheet-dragging #sheetHandle{cursor:grabbing}
+body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
+@media(max-width:480px){#editor #sheetHandle{margin:-10px auto -3px}}
+@media(prefers-reduced-motion:reduce){#editor[open],#editor::backdrop{transition:none!important}}
