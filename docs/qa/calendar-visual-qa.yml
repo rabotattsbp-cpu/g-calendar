@@ -1,0 +1,32 @@
+name: Calendar visual QA
+on:
+  push:
+    branches:
+      - qa/g-calendar-0.4.7
+permissions:
+  contents: read
+jobs:
+  visual:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          for f in calendar/*.mjs calendar/sw.js; do node --check "$f"; done
+          npm install --no-save --package-lock=false playwright@1.51.1
+          npx playwright install --with-deps chromium webkit
+          mkdir -p /tmp/g-calendar-before
+          git archive 877d17ba4ac28763524ba316c323e1a7cff61e99 calendar | tar -x -C /tmp/g-calendar-before
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout /tmp/g-calendar-key.pem -out /tmp/g-calendar-cert.pem
+      - run: node calendar-qa/visual.mjs /tmp/g-calendar-before/calendar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: calendar-0.4.7-visual-evidence
+          path: qa-evidence/
+          if-no-files-found: warn

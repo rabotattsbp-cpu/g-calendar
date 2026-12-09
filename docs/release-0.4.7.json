@@ -1,0 +1,53 @@
+{
+  "version": "0.4.7",
+  "publicRepository": "rabotattsbp-cpu/g-apps",
+  "publicCommit": "78d12c36e7a7fbfba79aeabf585da5744a22e545",
+  "qaRun": 48230556210,
+  "pagesRun": 48231203842,
+  "files": [
+    {
+      "path": "calendar/index.html",
+      "gitBlobSha": "0d3c45e8674eadb268b0c9d9287e89c30f2b3d27"
+    },
+    {
+      "path": "calendar/style.css",
+      "gitBlobSha": "5eda483a15456579cb3b2ff90b06fe10013f669e"
+    },
+    {
+      "path": "calendar/app.mjs",
+      "gitBlobSha": "a4bff8632f94e5a954a9e41a511c90516044db31"
+    },
+    {
+      "path": "calendar/core.mjs",
+      "gitBlobSha": "d70e3357f2aa8d6074a6391a933c331cd70ec6bc"
+    },
+    {
+      "path": "calendar/ui.mjs",
+      "gitBlobSha": "24670f03fd5f29c3abb96a7e3a20983039664f18"
+    },
+    {
+      "path": "calendar/storage.mjs",
+      "gitBlobSha": "faf27f02cf63e66ffe41790fcffd22c2c2025e2c"
+    },
+    {
+      "path": "calendar/backup.mjs",
+      "gitBlobSha": "3b53f0ba8a976e0059cc6d956a12aeed57fb4c4a"
+    },
+    {
+      "path": "calendar/update.mjs",
+      "gitBlobSha": "a2ffe4da544a9ded0c12b1d63bd3ba113f087de4"
+    },
+    {
+      "path": "calendar/sw.js",
+      "gitBlobSha": "ed29f24d099b64947cfe7f04a05a380dfb6a83df"
+    },
+    {
+      "path": "calendar/manifest.webmanifest",
+      "gitBlobSha": "65ecd44dac707e685b2e4e4f4f76d43f82b78a9a"
+    },
+    {
+      "path": "calendar/icon.svg",
+      "gitBlobSha": "c6648469aaff5dd0bab5ea72ed6814c04cd72bbb"
+    }
+  ]
+}
