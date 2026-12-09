@@ -1,8 +1,8 @@
-name: Calendar 0.5.2 release rehearsal
+name: Calendar 0.5.3 release rehearsal
 on:
   push:
     branches:
-      - qa/g-calendar-0.5.2-release
+      - qa/g-calendar-0.5.3-release
 permissions:
   contents: read
 jobs:
@@ -23,13 +23,13 @@ jobs:
           npm install --no-save --package-lock=false playwright@1.51.1
           npx playwright install --with-deps chromium webkit
           mkdir -p /tmp/g-calendar-before
-          git archive 29c2b7c2a8151aa89ab70bbf8cd093e4dc636287 calendar | tar -x -C /tmp/g-calendar-before
+          git archive 481ca7772109d97bdb17bf3032791cedafcf587e calendar | tar -x -C /tmp/g-calendar-before
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout /tmp/g-calendar-key.pem -out /tmp/g-calendar-cert.pem
       - name: Three comprehensive release rounds
         run: |
           for round in 1 2 3; do
             node --test tests/release-package.test.mjs
-            node tools/package-release.mjs 0.5.2 "/tmp/g-cal-stage-$round"
+            node tools/package-release.mjs 0.5.3 "/tmp/g-cal-stage-$round"
             diff -r calendar "/tmp/g-cal-stage-$round/calendar"
             if [ "$round" != 1 ]; then diff -r /tmp/g-cal-stage-1 "/tmp/g-cal-stage-$round"; fi
             node calendar-qa/visual.mjs /tmp/g-calendar-before/calendar "/tmp/g-cal-stage-$round/calendar"
@@ -38,13 +38,13 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: calendar-0.5.2-approved-package
+          name: calendar-0.5.3-approved-package
           path: /tmp/g-cal-stage-1/
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: calendar-0.5.2-rehearsal-evidence
+          name: calendar-0.5.3-rehearsal-evidence
           path: |
             evidence-*/
             qa-evidence/

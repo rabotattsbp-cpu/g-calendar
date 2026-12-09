@@ -60,10 +60,51 @@ async function testLiquidCapsule(p,name,width,reduced=false){
  await waitModeCapsule(p);const final=await modeCapsuleState(p);assert.equal(final.pressed,1);assert.ok(Math.abs(final.width-final.expectedWidth)<1.5,JSON.stringify(final));assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'month');
  if(reduced)assert.match(final.duration,/^0s/);console.log('PASS liquid capsule',name,width,reduced?'reduced motion':'stretch, reverse, long jump, rapid retarget, aligned final state');
 }
+async function testPeriodGestures(p,name,width,reduced=false){
+ const panel=p.locator('.panel');
+ const fire=(type,target,opts)=>target.dispatchEvent(type,{pointerType:'touch',pointerId:91,isPrimary:true,button:0,bubbles:true,cancelable:true,...opts});
+ const selected=()=>p.locator('#grid .day[aria-pressed=true]').getAttribute('data-date');
+ const snap=()=>p.waitForFunction(()=>!document.querySelector('#grid').classList.contains('period-dragging')&&document.querySelector('#grid').getAnimations().length===0);
+ const swipe=async(dx,dy,finish='pointerup')=>{
+  const target=p.locator('#grid [aria-pressed=true]'),b=await target.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
+  await fire('pointerdown',target,{clientX:x,clientY:y});await fire('pointermove',panel,{clientX:x+dx,clientY:y+dy});
+  if(Math.abs(dx)>=65&&Math.abs(dx)>Math.abs(dy)*1.5){
+   await p.waitForFunction(()=>document.querySelector('#grid').classList.contains('period-dragging'));
+   const shift=await p.locator('#grid').evaluate(el=>parseFloat(el.style.getPropertyValue('--period-drag')));
+   assert.ok(reduced?shift===0:Math.sign(shift)===Math.sign(dx)&&Math.abs(shift)<=30);
+  }
+  await fire(finish,panel,{clientX:x+dx,clientY:y+dy});
+  await snap();
+ };
+ for(const [mode,forward] of [['day','2026-12-10'],['week','2026-12-16'],['month','2027-01-09'],['year','2027']]){
+  await p.locator('[data-mode='+mode+']').click();await setDate(p,'2026-12-09');await waitModeCapsule(p);
+  await swipe(-90,4);
+  if(mode==='year')assert.equal(await p.locator('#month').textContent(),forward);
+  else assert.equal(await selected(),forward);
+  await swipe(90,4);
+  if(mode==='year')assert.equal(await p.locator('#month').textContent(),'2026');
+  else assert.equal(await selected(),'2026-12-09');
+ }
+ await p.locator('[data-mode=month]').click();await waitModeCapsule(p);await setDate(p,'2026-12-09');
+ await swipe(-25,2);assert.equal(await selected(),'2026-12-09');
+ await swipe(-12,100);assert.equal(await selected(),'2026-12-09');
+ await swipe(-90,4,'pointercancel');assert.equal(await selected(),'2026-12-09');
+ const target=p.locator('#grid .day[data-date="2026-12-10"]'),b=await target.boundingBox(),x=b.x+b.width/2,y=b.y+b.height/2;
+ await fire('pointerdown',target,{clientX:x,clientY:y});await p.waitForTimeout(540);
+ await fire('pointerup',panel,{clientX:x,clientY:y});
+ await p.locator('#editor').waitFor({state:'visible'});assert.equal(await p.locator('#date').inputValue(),'2026-12-10');assert.equal(await p.locator('#title').inputValue(),'');
+ await capture(p,name+'-'+width+'-quick-create');await p.locator('#cancel').click();await p.locator('#editor').waitFor({state:'hidden'});
+ assert.equal(await p.locator('.event').count(),0,'long press must not save without confirmation');
+ await setDate(p,'1900-01-01');await swipe(90,4);assert.equal(await selected(),'1900-01-01');
+ await setDate(p,'9999-12-31');await swipe(-90,4);assert.equal(await selected(),'9999-12-31');
+ await setDate(p,'2026-12-09');
+ console.log('PASS period gestures',name,width,reduced?'reduced motion':'axis lock, drag feedback, all four modes, cancel, bounds, quick create');
+}
 async function exercise(engine,name,width){root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
- try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.2');assert.equal(await p.locator('#openData').count(),0);
+ try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.3');assert.equal(await p.locator('#openData').count(),0);
  for(const [mode,count,label] of [['month',42,'Предыдущий месяц'],['week',7,'Предыдущая неделя'],['day',1,'Предыдущий день'],['year',12,'Предыдущий год']]){await p.locator('[data-mode='+mode+']').click();assert.equal(await p.locator('#grid button').count(),count);assert.equal(await p.locator('#prev').getAttribute('aria-label'),label);await noOverflow(p);await filterTextFits(p);if(mode==='week')assert.match((await p.locator('#month').textContent()).replace(/\s+/gu,' '),/^7–13 дек\. 2026 г\.$/u);if(mode==='year')assert.equal(await p.locator('.mini small').first().evaluate(el=>getComputedStyle(el).textTransform),'none');await waitModeCapsule(p);await capture(p,name+'-'+width+'-'+mode);}
  await testLiquidCapsule(p,name,width);
+ await testPeriodGestures(p,name,width);
  await p.locator('[data-mode=week]').click();await setDate(p,'2026-12-30');const crossYear=(await p.locator('#month').textContent()).replace(/\s+/gu,' ');assert.match(crossYear,/28 дек\. 2026 г\. — 3 янв\. 2027 г\./u);await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-year');await setDate(p,'2026-04-30');assert.equal((await p.locator('#month').textContent()).replace(/\s+/gu,' '),'27 апр. — 3 мая 2026 г.');await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-month');await setDate(p,'2026-12-09');await p.locator('[data-mode=month]').click();
  for(const id of ['prev','next','add','jump']){const result=await p.locator('#'+id).evaluate(el=>{const s=el.querySelector('svg'),r=s.getBoundingClientRect(),b=el.getBoundingClientRect();return {center:Math.abs(r.y+r.height/2-b.y-b.height/2),height:b.height}});assert.ok(result.center<=1.5,id+' vertical center');assert.ok(result.height>=44,id+' target height');}
  await p.locator('#add').click();await p.locator('#title').fill('QA событие');await p.locator('#allDay').check();await capture(p,name+'-'+width+'-editor');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),1);
@@ -80,7 +121,7 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  const ctx=await browser.newContext({viewport:{width,height:852},ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block',reducedMotion});
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);
 
- if(reducedMotion==='reduce')await testLiquidCapsule(p,name,width,true);
+ if(reducedMotion==='reduce'){await testLiquidCapsule(p,name,width,true);await testPeriodGestures(p,name,width,true);}
  await p.locator('#jump').click();
  assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).color),'rgb(139, 202, 255)');
  assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
@@ -191,7 +232,7 @@ async function dataRegression(engine,name){
  }finally{await browser.close()}
 }
 try{
- root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.1-month');await p.locator('#jump').click();await capture(p,'before-0.5.1-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.1-editor');await ctx.close()}finally{await b.close()}
+ root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.2-month');await p.locator('#jump').click();await capture(p,'before-0.5.2-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.2-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])await dataRegression(engine,name);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){for(const width of [320,393,430])await sheetRegression(engine,name,width);await sheetRegression(engine,name,393,'reduce')}
@@ -203,12 +244,12 @@ try{
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
  while(failedRequests===0&&Date.now()<failureDeadline)await delay(100);
  assert.ok(failedRequests>0,'failed asset was actually requested');
- await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.5.2')},{},{timeout:45000});
- assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.1')&&!k.includes('g-calendar-web-0.5.2')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.1');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.5.3')},{},{timeout:45000});
+ assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.2')&&!k.includes('g-calendar-web-0.5.3')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.2');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
  failAsset=false;
  // A second tab must block activation even after the first editor closes.
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await p.bringToFront();
- await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.1');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
- p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.1');await other.close();await p.bringToFront();
- console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.5.2',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.2')&&!k.includes('g-calendar-web-0.5.1')}));console.log('PASS update 0.5.1 -> 0.5.2, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
+ await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.2');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.2');await other.close();await p.bringToFront();
+ console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.5.3',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.3')&&!k.includes('g-calendar-web-0.5.2')}));console.log('PASS update 0.5.2 -> 0.5.3, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
 }finally{await new Promise(r=>server.close(r))}

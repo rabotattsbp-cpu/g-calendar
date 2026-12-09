@@ -259,7 +259,7 @@ function animatePeriod(delta){
 }
 function resetCalendarGesture(){
  const g=calendarGesture;calendarGesture=null;if(g){clearTimeout(g.hold);cancelAnimationFrame(g.frame);try{if(panel.hasPointerCapture(g.id))panel.releasePointerCapture(g.id)}catch{}}
- periodGrid.style.removeProperty("--period-drag");periodGrid.classList.remove("period-dragging");
+ periodGrid.style.removeProperty("--period-drag");periodGrid.classList.remove("period-dragging","period-holding");periodGrid.querySelector("[data-hold]")?.removeAttribute("data-hold");
 }
 function returnPeriod(offset){
  if(reducedPeriod()||!offset||!periodGrid.animate)return;
@@ -273,25 +273,25 @@ panel.addEventListener("pointerdown",e=>{
  const day=e.target.closest(".day[data-date]"),g={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null,offset:0,frame:0,hold:0,date:day?.dataset.date};calendarGesture=g;
  if(g.date&&!blocked&&!busy)g.hold=setTimeout(()=>{
   if(calendarGesture!==g||g.axis||blocked||busy||sheet.open||$("dateDialog").open)return;
-  suppressClickUntil=performance.now()+450;resetCalendarGesture();select(g.date);openEditor();
+  g.ready=true;periodGrid.classList.add("period-holding");day.dataset.hold="true";
  },500);
 });
 panel.addEventListener("pointermove",e=>{
  const g=calendarGesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;
- if(Math.max(Math.abs(dx),Math.abs(dy))>=8){clearTimeout(g.hold);g.hold=0}
+ if(Math.max(Math.abs(dx),Math.abs(dy))>=8){clearTimeout(g.hold);g.hold=0;g.ready=false;periodGrid.classList.remove("period-holding");periodGrid.querySelector("[data-hold]")?.removeAttribute("data-hold")}
  if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=12){
   if(Math.abs(dy)>=Math.abs(dx)/1.25){resetCalendarGesture();return}
   g.axis="horizontal";try{panel.setPointerCapture(e.pointerId)}catch{}
  }
  if(g.axis!=="horizontal")return;
- const available=!!moveDate(selected,mode,dx<0?1:-1);g.offset=reducedPeriod()?0:Math.max(-30,Math.min(30,dx*(available?.28:.12)));
+ const available=!!moveDate(selected,mode,dx<0?1:-1);g.offset=reducedPeriod()?0:Math.max(-30,Math.min(30,dx*(available ? .28 : .12)));
  if(!g.frame)g.frame=requestAnimationFrame(()=>{g.frame=0;if(calendarGesture===g){periodGrid.classList.add("period-dragging");periodGrid.style.setProperty("--period-drag",g.offset+"px")}});
  if(e.cancelable)e.preventDefault();
 });
 panel.addEventListener("pointerup",e=>{
  const g=calendarGesture;if(!g||g.id!==e.pointerId)return;
  const dx=e.clientX-g.x,dy=e.clientY-g.y,delta=g.axis==="horizontal"?swipeDirection(dx,dy):0,offset=g.offset,dragged=g.axis==="horizontal"||Math.max(Math.abs(dx),Math.abs(dy))>=12;
- resetCalendarGesture();if(dragged)suppressClickUntil=performance.now()+450;
+ resetCalendarGesture();if(g.ready&&!dragged&&!blocked&&!busy&&!sheet.open&&!$("dateDialog").open){suppressClickUntil=performance.now()+450;select(g.date);openEditor();return}if(dragged)suppressClickUntil=performance.now()+450;
  if(!delta||!move(delta))returnPeriod(offset);
 });
 for(const event of ["pointercancel","lostpointercapture"])panel.addEventListener(event,e=>{if(calendarGesture?.id===e.pointerId){const offset=calendarGesture.offset;resetCalendarGesture();returnPeriod(offset)}});
