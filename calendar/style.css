@@ -113,16 +113,16 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 /* Inline date wheels: a single selection band, native vertical scrolling. */
 #dateDialog{width:min(440px,calc(100% - 24px))}
 #dateDialog .wheel-caption{margin:12px 0 7px;font-size:13px;line-height:18px;color:var(--muted)}
-.date-wheels{--wheel-row:34px;position:relative;display:grid;grid-template-columns:minmax(0,.68fr) minmax(0,1.45fr) minmax(0,.94fr);height:calc(3 * var(--wheel-row));overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#0b1727;box-sizing:content-box}
-.date-wheels::before{content:"";position:absolute;left:5px;right:5px;top:var(--wheel-row);height:var(--wheel-row);border-radius:8px;background:#23374c;pointer-events:none}
+.date-wheels{--wheel-row:34px;position:relative;display:grid;grid-template-columns:minmax(0,.68fr) minmax(0,1.45fr) minmax(0,.94fr);height:calc(3 * var(--wheel-row));overflow:hidden;border:0;border-radius:14px;background:#121d2e;box-sizing:content-box;isolation:isolate}
+.date-wheels::before{content:"";position:absolute;left:5px;right:5px;top:var(--wheel-row);height:var(--wheel-row);border-radius:5px;background:linear-gradient(90deg,transparent 0%,rgba(139,202,255,.55) 50%,transparent 100%) top/100% 1px no-repeat,linear-gradient(90deg,transparent 0%,rgba(139,202,255,.55) 50%,transparent 100%) bottom/100% 1px no-repeat,rgba(139,202,255,.035);pointer-events:none}
 .date-wheel{height:calc(3 * var(--wheel-row));position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;scroll-behavior:auto;overflow-anchor:none;outline-offset:-3px;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .date-wheel::-webkit-scrollbar{display:none}
 .date-wheel:focus-visible{outline:1px solid var(--blue);border-radius:12px}
 .wheel-track{position:relative;width:100%;pointer-events:none}
 .wheel-item{position:absolute;left:0;right:0;height:var(--wheel-row);display:grid;place-items:center;line-height:22px;font-size:17px;font-weight:400;white-space:nowrap;pointer-events:auto;color:var(--muted)}
-.wheel-item[data-current=true]{font-weight:600;color:var(--white)}
-.wheel-item:not([data-current=true]){font-size:15px}
-@media(max-width:350px){.wheel-item:not([data-current=true]){font-size:13px}}
-.date-wheels::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,#0b1727b0 0%,transparent 34%,transparent 66%,#0b1727b0 100%)}
+.wheel-item[data-current=true]{font-size:20px;font-weight:500;color:#a5d4ff}
+.wheel-item:not([data-current=true]){font-size:14px;color:#8296ac}
+@media(max-width:350px){.wheel-item:not([data-current=true]){font-size:13px}.wheel-item[data-current=true]{font-size:17px}}
+.date-wheels::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(18,29,46,.30) 0%,transparent 34%,transparent 66%,rgba(18,29,46,.30) 100%)}
 #dateDialog .save{margin-top:16px}
 @media(max-width:350px){.wheel-item{font-size:15px}#dateDialog{padding:16px}}

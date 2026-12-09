@@ -61,6 +61,8 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
  const wheelGeometry=await p.locator('.date-wheel').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect(),r=el.querySelector('[data-current=true]').getBoundingClientRect();return {height:b.height,center:Math.abs(b.y+b.height/2-r.y-r.height/2),rows:el.querySelectorAll('.wheel-item').length}}));
  for(const g of wheelGeometry){assert.equal(g.height,102);assert.ok(g.center<1,JSON.stringify(g));assert.ok(g.rows<=9)}
+ const luxury=await p.locator('.date-wheels').evaluate(el=>{const s=getComputedStyle(el),b=getComputedStyle(el,'::before'),r=getComputedStyle(el.querySelector('[data-current=true]'));return {border:s.borderTopWidth,bg:s.backgroundColor,band:b.backgroundImage,selected:r.color,weight:r.fontWeight,size:parseFloat(r.fontSize),height:el.getBoundingClientRect().height}});
+ assert.equal(luxury.border,'0px');assert.equal(luxury.bg,'rgb(18, 29, 46)');assert.match(luxury.band,/linear-gradient/);assert.equal(luxury.selected,'rgb(165, 212, 255)');assert.equal(luxury.weight,'500');assert.equal(luxury.size,width<=350?17:20);assert.equal(luxury.height,102);
  await capture(p,name+'-'+width+'-date-wheel');
  await chooseWheel(p,'Day',31);await chooseWheel(p,'Month',2);assert.equal(await p.locator('#jumpDate').inputValue(),'2026-02-28');
  await p.locator('#jumpYear').press('ArrowDown');await p.locator('#jumpYear').press('ArrowDown');await chooseWheel(p,'Day',29);assert.equal(await p.locator('#jumpDate').inputValue(),'2028-02-29');
