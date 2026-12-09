@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {createServer} from 'node:https';
+import {setTimeout as delay} from 'node:timers/promises';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium,webkit} from 'playwright';
@@ -47,9 +48,13 @@ try{
  root=before;const b2=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b2.newContext({ignoreHTTPSErrors:true,viewport:{width:393,height:852}});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:30000});await setDate(p);await p.locator('#add').click();await p.locator('#title').fill('Сохранить при обновлении');await p.locator('#allDay').check();await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});
  await p.locator('#add').click();await p.locator('#title').fill('Незавершённый черновик');root=after;
  // Simulate interrupted deployment: a required module returns 503.
- failAsset=true;await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
+ failAsset=true;const failureDeadline=Date.now()+45000;
+ // A registration update can resolve before installation fetches begin. Observe the actual HTTP failure first.
+ await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
+ while(failedRequests===0&&Date.now()<failureDeadline)await delay(100);
+ assert.ok(failedRequests>0,'failed asset was actually requested');
  await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.4.8')},{},{timeout:45000});
- assert.ok(failedRequests>0,'failed asset was actually requested');assert.equal(await p.locator('.version-label').textContent(),'0.4.7');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.4.7')&&!k.includes('g-calendar-web-0.4.8')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.4.7');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
  failAsset=false;
  // A second tab must block activation even after the first editor closes.
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await p.bringToFront();
