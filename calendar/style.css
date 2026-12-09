@@ -120,7 +120,7 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 .date-wheel:focus-visible{outline:1px solid var(--blue);border-radius:12px}
 .wheel-track{position:relative;width:100%;pointer-events:none}
 .wheel-item{position:absolute;left:0;right:0;height:var(--wheel-row);display:grid;place-items:center;line-height:22px;font-size:17px;font-weight:400;white-space:nowrap;pointer-events:auto;color:var(--muted)}
-.wheel-item[data-current=true]{font-size:20px;font-weight:500;color:#a5d4ff}
+.wheel-item[data-current=true]{font-size:20px;font-weight:500;color:var(--white)}
 .wheel-item:not([data-current=true]){font-size:14px;color:#8296ac}
 @media(max-width:350px){.wheel-item:not([data-current=true]){font-size:13px}.wheel-item[data-current=true]{font-size:17px}}
 .date-wheels::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(18,29,46,.30) 0%,transparent 34%,transparent 66%,rgba(18,29,46,.30) 100%)}
