@@ -1,0 +1,30 @@
+name: Private release package QA
+on:
+  push:
+    branches:
+      - qa/g-calendar-0.4.8
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and first package checks
+        run: |
+          for f in calendar/*.mjs calendar/sw.js tools/*.mjs tests/*.mjs; do node --check "$f"; done
+          node --test tests/release-package.test.mjs
+      - name: Independent staging check
+        run: |
+          node tools/package-release.mjs 0.4.7 /tmp/g-calendar-release-a
+          node tools/package-release.mjs 0.4.7 /tmp/g-calendar-release-b
+          diff -r /tmp/g-calendar-release-a /tmp/g-calendar-release-b
+          diff -r calendar /tmp/g-calendar-release-a/calendar
+      - name: Repeat adversarial checks
+        run: node --test tests/release-package.test.mjs
