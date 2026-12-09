@@ -39,7 +39,12 @@ function render(){
  $("month").textContent=mode==="year"?String(y):mode==="day"?format(selected,{day:"numeric",month:"long"}):mode==="week"?weekTitle(week):format(selected,{month:"long",year:"numeric"});
  const prevLabel={day:"Предыдущий день",week:"Предыдущая неделя",month:"Предыдущий месяц",year:"Предыдущий год"},nextLabel={day:"Следующий день",week:"Следующая неделя",month:"Следующий месяц",year:"Следующий год"};$("prev").setAttribute("aria-label",prevLabel[mode]);$("next").setAttribute("aria-label",nextLabel[mode]);$("month").textContent=$("month").textContent.replace(/^./u,c=>c.toLocaleUpperCase("ru-RU"));
  $("prev").disabled=!moveDate(selected,mode,-1);$("next").disabled=!moveDate(selected,mode,1);$("selected").textContent=format(selected,{weekday:"long",day:"numeric",month:"long"});
- for(const b of $("modes").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+ const modes=$("modes"),modeIndex=["day","week","month","year"].indexOf(mode),previous=modes.dataset.selectedIndex;
+ if(previous!==String(modeIndex)){
+  if(previous!==undefined){modes.dataset.motion=modeIndex>Number(previous)?"forward":"backward"}
+  modes.style.setProperty("--mode-index",String(modeIndex));modes.style.setProperty("--mode-rest",String(3-modeIndex));modes.dataset.selectedIndex=String(modeIndex);
+ }
+ for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  const query=$("search").value,cat=$("filter").value,filtered=searchEvents(events,query,cat),dots=dayMarkers(filtered);const grid=$("grid");grid.replaceChildren();grid.className="grid"+(mode==="year"?" year":mode==="day"?" single":"");$("weekdays").hidden=!["week","month"].includes(mode);
  if(mode==="year"){const counts=new Map();for(const e of filtered)counts.set(e.date.slice(0,7),(counts.get(e.date.slice(0,7))??0)+1);for(let i=1;i<=12;i++){const d=y+"-"+String(i).padStart(2,"0")+"-01",b=node("button","mini",format(d,{month:"long"}));b.append(node("small","",summaryText(counts.get(d.slice(0,7))??0)));b.setAttribute("aria-pressed",String(i===m));if(y===Number(localToday().slice(0,4))&&i===Number(localToday().slice(5,7)))b.setAttribute("aria-current","date");b.onclick=()=>{selected=d;setMode("month")};grid.append(b)}}
  else if(mode==="day"){grid.append(dayButton(selected,true,dots))}

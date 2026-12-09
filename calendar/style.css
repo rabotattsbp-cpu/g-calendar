@@ -126,3 +126,16 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 .date-wheels::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(18,29,46,.30) 0%,transparent 34%,transparent 66%,rgba(18,29,46,.30) 100%)}
 #dateDialog .save{margin-top:16px}
 @media(max-width:350px){.wheel-item{font-size:15px}#dateDialog{padding:16px}}
+
+/* G Luxury: one liquid capsule, independent leading/trailing edges.
+   Geometry exactly matches the existing four equal grid cells; no content relayout. */
+#modes{position:relative;isolation:isolate;--mode-index:2;--mode-rest:1}
+#modes::before{content:"";position:absolute;z-index:0;pointer-events:none;top:4px;bottom:4px;left:calc(4px + var(--mode-index) * (25% - 1px));right:calc(4px + var(--mode-rest) * (25% - 1px));border-radius:13px;background:linear-gradient(145deg,#2b4866,#233c57);box-shadow:0 2px 6px #0002}
+#modes button{position:relative;z-index:1}
+#modes button[aria-pressed=true]{background:transparent;box-shadow:none}
+@media(prefers-reduced-motion:no-preference){
+ #modes[data-motion=forward]::before{transition:left 340ms cubic-bezier(.48,.04,.30,1),right 340ms cubic-bezier(.16,.78,.26,1)}
+ #modes[data-motion=backward]::before{transition:left 340ms cubic-bezier(.16,.78,.26,1),right 340ms cubic-bezier(.48,.04,.30,1)}
+ #modes button{transition:color 180ms ease-out}
+}
+@media(prefers-reduced-motion:reduce){#modes::before,#modes button{transition:none!important}}

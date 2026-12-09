@@ -37,9 +37,33 @@ async function filterTextFits(p){
  for(const m of measures)assert.ok(m.available>=m.needed+6,JSON.stringify(m));
 }
 async function capture(p,name){await p.screenshot({path:'qa-evidence/'+name+'.png',fullPage:true});}
+async function modeCapsuleState(p){return p.locator('#modes').evaluate(nav=>{const b=nav.getBoundingClientRect(),s=getComputedStyle(nav),p=getComputedStyle(nav,'::before'),active=nav.querySelector('[aria-pressed=true]').getBoundingClientRect(),left=parseFloat(p.left),right=parseFloat(p.right),origin=b.left+parseFloat(s.borderLeftWidth),inside=b.width-parseFloat(s.borderLeftWidth)-parseFloat(s.borderRightWidth);return {left,right,width:inside-left-right,expectedLeft:active.left-origin,expectedRight:origin+inside-active.right,expectedWidth:active.width,inside,pressed:nav.querySelectorAll('[aria-pressed=true]').length,duration:p.transitionDuration}})}
+async function waitModeCapsule(p){await p.waitForFunction(()=>{const n=document.querySelector('#modes'),b=n.getBoundingClientRect(),s=getComputedStyle(n),a=n.querySelector('[aria-pressed=true]').getBoundingClientRect(),c=getComputedStyle(n,'::before');return Math.abs(b.left+parseFloat(s.borderLeftWidth)+parseFloat(c.left)-a.left)<1.5&&Math.abs(b.right-parseFloat(s.borderRightWidth)-parseFloat(c.right)-a.right)<1.5});}
+async function testLiquidCapsule(p,name,width,reduced=false){
+ const select=async m=>{await p.locator('[data-mode='+m+']').click();await waitModeCapsule(p)};
+ await select('month');const base=await modeCapsuleState(p);
+ assert.ok(Math.abs(base.width-base.expectedWidth)<1.5,JSON.stringify(base));
+ for(const [from,to] of [['month','year'],['year','month'],['month','day'],['day','week'],['week','year']]){
+  await select(from);
+  const frames=await p.evaluate(async target=>{
+   const n=document.querySelector('#modes'),b=n.getBoundingClientRect(),s=getComputedStyle(n),inside=b.width-parseFloat(s.borderLeftWidth)-parseFloat(s.borderRightWidth),read=()=>{const p=getComputedStyle(n,'::before'),left=parseFloat(p.left),right=parseFloat(p.right);return {left,right,width:inside-left-right}};
+   const samples=[read()];n.querySelector('[data-mode='+target+']').click();
+   const start=performance.now();while(performance.now()-start<390){await new Promise(requestAnimationFrame);samples.push(read())}return samples
+  },to);
+  const last=frames.at(-1),first=frames[0],distance=Math.abs(last.left-first.left);
+  assert.ok(frames.every(f=>f.width>0&&f.left>=-1&&f.right>=-1),JSON.stringify(frames));
+  if(!reduced){assert.ok(frames.some(f=>f.width>base.expectedWidth+5),'capsule must stretch');assert.ok(frames.some(f=>Math.abs(f.left-first.left)>2&&Math.abs(f.left-last.left)>2),'capsule must pass through intermediate positions');assert.ok(distance>10)}
+  await waitModeCapsule(p);assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),to);
+ }
+ // Interruption must retarget one capsule instead of replaying old transitions.
+ await p.evaluate(async()=>{const n=document.querySelector('#modes');for(const mode of ['day','year','week','month']){n.querySelector('[data-mode='+mode+']').click();await new Promise(r=>setTimeout(r,45))}});
+ await waitModeCapsule(p);const final=await modeCapsuleState(p);assert.equal(final.pressed,1);assert.ok(Math.abs(final.width-final.expectedWidth)<1.5,JSON.stringify(final));assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'month');
+ if(reduced)assert.match(final.duration,/^0s/);console.log('PASS liquid capsule',name,width,reduced?'reduced motion':'stretch, reverse, long jump, rapid retarget, aligned final state');
+}
 async function exercise(engine,name,width){root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
  try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.2');assert.equal(await p.locator('#openData').count(),0);
- for(const [mode,count,label] of [['month',42,'Предыдущий месяц'],['week',7,'Предыдущая неделя'],['day',1,'Предыдущий день'],['year',12,'Предыдущий год']]){await p.locator('[data-mode='+mode+']').click();assert.equal(await p.locator('#grid button').count(),count);assert.equal(await p.locator('#prev').getAttribute('aria-label'),label);await noOverflow(p);await filterTextFits(p);if(mode==='week')assert.match((await p.locator('#month').textContent()).replace(/\s+/gu,' '),/^7–13 дек\. 2026 г\.$/u);if(mode==='year')assert.equal(await p.locator('.mini small').first().evaluate(el=>getComputedStyle(el).textTransform),'none');await capture(p,name+'-'+width+'-'+mode);}
+ for(const [mode,count,label] of [['month',42,'Предыдущий месяц'],['week',7,'Предыдущая неделя'],['day',1,'Предыдущий день'],['year',12,'Предыдущий год']]){await p.locator('[data-mode='+mode+']').click();assert.equal(await p.locator('#grid button').count(),count);assert.equal(await p.locator('#prev').getAttribute('aria-label'),label);await noOverflow(p);await filterTextFits(p);if(mode==='week')assert.match((await p.locator('#month').textContent()).replace(/\s+/gu,' '),/^7–13 дек\. 2026 г\.$/u);if(mode==='year')assert.equal(await p.locator('.mini small').first().evaluate(el=>getComputedStyle(el).textTransform),'none');await waitModeCapsule(p);await capture(p,name+'-'+width+'-'+mode);}
+ await testLiquidCapsule(p,name,width);
  await p.locator('[data-mode=week]').click();await setDate(p,'2026-12-30');const crossYear=(await p.locator('#month').textContent()).replace(/\s+/gu,' ');assert.match(crossYear,/28 дек\. 2026 г\. — 3 янв\. 2027 г\./u);await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-year');await setDate(p,'2026-04-30');assert.equal((await p.locator('#month').textContent()).replace(/\s+/gu,' '),'27 апр. — 3 мая 2026 г.');await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-month');await setDate(p,'2026-12-09');await p.locator('[data-mode=month]').click();
  for(const id of ['prev','next','add','jump']){const result=await p.locator('#'+id).evaluate(el=>{const s=el.querySelector('svg'),r=s.getBoundingClientRect(),b=el.getBoundingClientRect();return {center:Math.abs(r.y+r.height/2-b.y-b.height/2),height:b.height}});assert.ok(result.center<=1.5,id+' vertical center');assert.ok(result.height>=44,id+' target height');}
  await p.locator('#add').click();await p.locator('#title').fill('QA событие');await p.locator('#allDay').check();await capture(p,name+'-'+width+'-editor');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),1);
@@ -56,6 +80,7 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  const ctx=await browser.newContext({viewport:{width,height:852},ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block',reducedMotion});
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);
 
+ if(reducedMotion==='reduce')await testLiquidCapsule(p,name,width,true);
  await p.locator('#jump').click();
  assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).color),'rgb(139, 202, 255)');
  assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
