@@ -1,9 +1,9 @@
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.2";
-import {shiftDay} from "./core.mjs?v=0.5.2";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.2";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.2";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.2";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.2";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.3";
+import {shiftDay} from "./core.mjs?v=0.5.3";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.3";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.3";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.3";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.3";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -34,6 +34,7 @@ function select(d,focus=false){if(validDate(d)){selected=d;render();if(focus)$("
 function setMode(m){if(["day","week","month","year"].includes(m)){mode=m;render()}}
 function dayButton(d,inMonth=true,markers=new Map()){const items=markers.get(d),today=d===localToday(),weekend=d&&[0,6].includes(new Date(d+"T00:00:00Z").getUTCDay());const b=node("button","day"+(inMonth?"":" other")+(today?" current":"")+(weekend?" weekend":""),undefined);b.type="button";if(d)b.dataset.date=d;b.append(node("span","day-number",d?String(Number(d.slice(8))):"—"));b.disabled=!d;b.setAttribute("aria-label",d?format(d,{day:"numeric",month:"long",year:"numeric"})+(items?", "+summaryText(items.count):""):"Недоступная дата");b.setAttribute("aria-pressed",String(d===selected));if(today)b.setAttribute("aria-current","date");if(items){const dots=node("span","day-markers");dots.setAttribute("aria-hidden","true");for(const cat of items.categories.slice(0,3))dots.append(node("i","marker cat-"+cat));if(items.categories.length>3)dots.append(node("i","marker marker-more"));b.append(dots)}b.onclick=()=>select(d);return b}
 function render(){
+ resetCalendarGesture();stopPeriodMotion();
  rememberView();$("todayLabel").textContent=format(localToday(),{weekday:"long",day:"numeric",month:"long"});
  const y=Number(selected.slice(0,4)),m=Number(selected.slice(5,7)),week=weekGrid(selected).filter(Boolean);
  $("month").textContent=mode==="year"?String(y):mode==="day"?format(selected,{day:"numeric",month:"long"}):mode==="week"?weekTitle(week):format(selected,{month:"long",year:"numeric"});
@@ -59,7 +60,7 @@ function render(){
 function renderTimeline(day,searching){const root=$("timeline"),previous=root.querySelector(".timeline-scroll"),keep=root.dataset.date===selected&&!root.hidden,top=keep?previous?.scrollTop??0:0,left=keep?previous?.scrollLeft??0:0;root.replaceChildren();root.dataset.date=selected;root.hidden=mode!=="day"||searching;if(root.hidden)return;root.append(node("h3","timeline-title","Шкала дня"));const sc=node("div","timeline-scroll"),body=node("div","timeline-body"),slots=timeline(day);const lanes=slots.reduce((max,s)=>Math.max(max,s.lane+1),1);body.style.minWidth=Math.max(150,lanes*75)+"px";
  for(let h=0;h<24;h++){const t=node("span","hour",String(h).padStart(2,"0")+":00");t.style.top=(h*48)+"px";body.append(t)}
  const byId=new Map(day.map(e=>[e.id,e]));for(const s of slots){const e=byId.get(s.id),b=node("button","slot cat-"+e.category,e.start+" "+e.title);b.style.top=s.start*.8+"px";b.style.height=(s.end-s.start)*.8+"px";b.title=e.start+" – "+e.end+" "+e.title;b.style.left=(s.lane/lanes*100)+"%";b.style.width=(100/lanes)+"%";b.setAttribute("aria-label",e.start+" – "+e.end+" "+e.title);b.disabled=blocked||busy;b.onclick=()=>openEditor(e);body.append(b)}sc.append(body);root.append(sc);if(keep){sc.scrollTop=top;sc.scrollLeft=left}else if(slots.length){sc.scrollTop=Math.max(0,slots[0].start*.8-48)}}
-function move(delta){const n=moveDate(selected,mode,delta);if(n)select(n)}
+function move(delta){const n=moveDate(selected,mode,delta);if(!n)return false;select(n);animatePeriod(delta);return true}
 function paintCategories(){for(const b of $("categoryChoices").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.category===$("category").value))}
 function numericValue(id){
  const value=$(id).value,target=$(id+"Value");
@@ -247,7 +248,57 @@ $("chooseBackup").onclick=()=>{if(!$("importBackup").disabled)$("importBackup").
 $("importBackup").onchange=()=>{const file=$("importBackup").files?.[0],mode=$("importMode").value;$("importBackup").value="";if(!file)return;void operation(async()=>{try{if(file.size>MAX_BACKUP_BYTES)throw Error("Файл превышает 32 МБ");const incoming=readBackup(await file.text());const next=mode==="replace"?incoming:mergeBackup(events,incoming);if(!confirm(mode==="replace"?"Заменить все события ("+events.length+") резервной копией ("+incoming.length+")?":"Добавить события из копии ("+incoming.length+") без перезаписи существующих?"))return;await persist(next,true);status("Копия восстановлена. До следующего изменения доступна отмена.");render()}catch(e){status("Импорт отменён: "+e.message)}})};
 $("undoRestore").onclick=()=>{if(!confirm("Отменить последнее восстановление?"))return;void operation(async()=>{try{useSnapshot(await store.undo(snapshot.revision));notify();status("Восстановление отменено.");render()}catch(e){pendingRefresh=true;status(e.message)}})};
 
-let touch=null;const panel=document.querySelector(".panel");panel.addEventListener("touchstart",e=>{touch=e.touches.length===1&&e.target.closest("#grid")?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});panel.addEventListener("touchmove",e=>{if(e.touches.length!==1)touch=null},{passive:true});panel.addEventListener("touchcancel",()=>touch=null,{passive:true});panel.addEventListener("touchend",e=>{if(!touch)return;const t=e.changedTouches[0],delta=swipeDirection(t.clientX-touch[0],t.clientY-touch[1]);touch=null;if(delta){suppressClickUntil=performance.now()+400;move(delta)}},{passive:true});panel.addEventListener("click",e=>{if(e.detail!==0&&performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation()}},true);
+// Calendar period gestures: retain native vertical scrolling; horizontal motion owns only the grid.
+const panel=document.querySelector(".panel"),periodGrid=$("grid");
+let calendarGesture=null,periodMotion=null;
+const reducedPeriod=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
+function stopPeriodMotion(){if(periodMotion){periodMotion.cancel();periodMotion=null}}
+function animatePeriod(delta){
+ if(reducedPeriod()||!periodGrid.animate)return;
+ stopPeriodMotion();const a=periodGrid.animate([{transform:"translateX("+(delta*24)+"px)",opacity:.70},{transform:"translateX(0)",opacity:1}],{duration:220,easing:"cubic-bezier(.16,.78,.26,1)"});periodMotion=a;a.onfinish=()=>{if(periodMotion===a)periodMotion=null};
+}
+function resetCalendarGesture(){
+ const g=calendarGesture;calendarGesture=null;if(g){clearTimeout(g.hold);cancelAnimationFrame(g.frame);try{if(panel.hasPointerCapture(g.id))panel.releasePointerCapture(g.id)}catch{}}
+ periodGrid.style.removeProperty("--period-drag");periodGrid.classList.remove("period-dragging","period-holding");periodGrid.querySelector("[data-hold]")?.removeAttribute("data-hold");
+}
+function returnPeriod(offset){
+ if(reducedPeriod()||!offset||!periodGrid.animate)return;
+ stopPeriodMotion();const a=periodGrid.animate([{transform:"translateX("+offset+"px)"},{transform:"translateX(0)"}],{duration:170,easing:"cubic-bezier(.16,.78,.26,1)"});periodMotion=a;a.onfinish=()=>{if(periodMotion===a)periodMotion=null};
+}
+panel.addEventListener("pointerdown",e=>{
+ if(calendarGesture&&calendarGesture.id!==e.pointerId){resetCalendarGesture();return}
+ suppressClickUntil=0;
+ if(e.pointerType==="mouse"||!e.isPrimary||e.button!==0||!e.target.closest("#grid")||sheet.open||$("dateDialog").open)return;
+ stopPeriodMotion();
+ const day=e.target.closest(".day[data-date]"),g={id:e.pointerId,x:e.clientX,y:e.clientY,axis:null,offset:0,frame:0,hold:0,date:day?.dataset.date};calendarGesture=g;
+ if(g.date&&!blocked&&!busy)g.hold=setTimeout(()=>{
+  if(calendarGesture!==g||g.axis||blocked||busy||sheet.open||$("dateDialog").open)return;
+  g.ready=true;periodGrid.classList.add("period-holding");day.dataset.hold="true";
+ },500);
+});
+panel.addEventListener("pointermove",e=>{
+ const g=calendarGesture;if(!g||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;
+ if(Math.max(Math.abs(dx),Math.abs(dy))>=8){clearTimeout(g.hold);g.hold=0;g.ready=false;periodGrid.classList.remove("period-holding");periodGrid.querySelector("[data-hold]")?.removeAttribute("data-hold")}
+ if(!g.axis&&Math.max(Math.abs(dx),Math.abs(dy))>=12){
+  if(Math.abs(dy)>=Math.abs(dx)/1.25){resetCalendarGesture();return}
+  g.axis="horizontal";try{panel.setPointerCapture(e.pointerId)}catch{}
+ }
+ if(g.axis!=="horizontal")return;
+ const available=!!moveDate(selected,mode,dx<0?1:-1);g.offset=reducedPeriod()?0:Math.max(-30,Math.min(30,dx*(available ? .28 : .12)));
+ if(!g.frame)g.frame=requestAnimationFrame(()=>{g.frame=0;if(calendarGesture===g){periodGrid.classList.add("period-dragging");periodGrid.style.setProperty("--period-drag",g.offset+"px")}});
+ if(e.cancelable)e.preventDefault();
+});
+panel.addEventListener("pointerup",e=>{
+ const g=calendarGesture;if(!g||g.id!==e.pointerId)return;
+ const dx=e.clientX-g.x,dy=e.clientY-g.y,delta=g.axis==="horizontal"?swipeDirection(dx,dy):0,offset=g.offset,dragged=g.axis==="horizontal"||Math.max(Math.abs(dx),Math.abs(dy))>=12;
+ resetCalendarGesture();if(g.ready&&!dragged&&!blocked&&!busy&&!sheet.open&&!$("dateDialog").open){suppressClickUntil=performance.now()+450;select(g.date);openEditor();return}if(dragged)suppressClickUntil=performance.now()+450;
+ if(!delta||!move(delta))returnPeriod(offset);
+});
+for(const event of ["pointercancel","lostpointercapture"])panel.addEventListener(event,e=>{if(calendarGesture?.id===e.pointerId){const offset=calendarGesture.offset;resetCalendarGesture();returnPeriod(offset)}});
+panel.addEventListener("contextmenu",e=>{if(calendarGesture?.date&&e.target.closest("#grid"))e.preventDefault()});
+panel.addEventListener("click",e=>{if(e.detail!==0&&performance.now()<suppressClickUntil){e.preventDefault();e.stopImmediatePropagation();suppressClickUntil=0}},true);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible"){resetCalendarGesture();stopPeriodMotion()}});
+
 $("editor").addEventListener("close",()=>{if(externalChange){externalChange=false;void refresh()}});
 render();void initialize();
 if("serviceWorker" in navigator&&location.protocol==="https:"){
