@@ -83,8 +83,9 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 #editor[open].sheet-dragging{transition:none}
 #editor::backdrop{background:rgba(3,9,18,.76);opacity:1;transition:opacity 260ms ease}
 #editor.sheet-enter::backdrop,#editor.sheet-closing::backdrop{opacity:0}
-#editor #cancel{color:var(--champagne);background:#1b283a;border:1px solid var(--champagne);box-shadow:none}
-#editor #cancel:focus-visible{outline:2px solid var(--champagne);outline-offset:3px;box-shadow:none}
+#editor #cancel,#dateDialog #closeJump{color:var(--blue);background:#1a2c43;border:0;box-shadow:none}
+#editor #cancel:focus,#editor #cancel:focus-visible,#dateDialog #closeJump:focus,#dateDialog #closeJump:focus-visible{outline:none;box-shadow:none}
+#editor #cancel:focus-visible,#dateDialog #closeJump:focus-visible{background:#284663}
 #editor #sheetHandle{display:block;position:relative;width:min(144px,65%);height:44px;min-height:44px;padding:0;margin:-10px auto 0;background:transparent;border:0;border-radius:12px;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;filter:none}
 #editor #sheetHandle::before{content:"";position:absolute;top:calc(50% - 2px);left:calc(50% - 17px);width:34px;height:4px;border-radius:9px;background:#8192a8;pointer-events:none}
 #editor.sheet-dragging #sheetHandle{cursor:grabbing}
@@ -108,3 +109,18 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 #editor #title,#editor #category{min-height:var(--field-height);height:var(--field-height);line-height:var(--field-value-line)}
 #editor .switch-row{min-height:var(--field-height)}
 #editor #startValue,#editor #endValue{font-variant-numeric:tabular-nums}
+
+/* Inline date wheels: a single selection band, native vertical scrolling. */
+#dateDialog{width:min(440px,calc(100% - 24px))}
+#dateDialog .wheel-caption{margin:12px 0 7px;font-size:13px;line-height:18px;color:var(--muted)}
+.date-wheels{--wheel-row:44px;position:relative;display:grid;grid-template-columns:minmax(0,.68fr) minmax(0,1.45fr) minmax(0,.94fr);height:132px;overflow:hidden;border:1px solid var(--line);border-radius:16px;background:#0b1727;box-sizing:content-box}
+.date-wheels::before{content:"";position:absolute;left:5px;right:5px;top:44px;height:44px;border-radius:10px;background:#23374c;pointer-events:none}
+.date-wheel{height:132px;position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;scroll-behavior:auto;overflow-anchor:none;outline-offset:-3px;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.date-wheel::-webkit-scrollbar{display:none}
+.date-wheel:focus-visible{outline:1px solid var(--blue);border-radius:12px}
+.wheel-track{position:relative;width:100%;pointer-events:none}
+.wheel-item{position:absolute;left:0;right:0;height:44px;display:grid;place-items:center;line-height:22px;font-size:17px;font-weight:400;white-space:nowrap;pointer-events:auto;color:var(--muted)}
+.wheel-item[data-current=true]{font-weight:600;color:var(--white)}
+.date-wheels::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,#0b1727b0 0%,transparent 34%,transparent 66%,#0b1727b0 100%)}
+#dateDialog .save{margin-top:16px}
+@media(max-width:350px){.wheel-item{font-size:15px}#dateDialog{padding:16px}}

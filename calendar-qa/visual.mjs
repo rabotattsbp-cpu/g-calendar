@@ -16,7 +16,13 @@ const server=createServer({key:await readFile('/tmp/g-calendar-key.pem'),cert:aw
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='https://localhost:'+server.address().port+'/';
 const waitReady=async(p)=>{await p.locator('#grid .day').first().waitFor();await p.waitForFunction(()=>!document.querySelector('#add').disabled);};
-async function setDate(p,date='2026-12-09'){await p.locator('#jump').click();await p.locator('#jumpDate').fill(date);await p.locator('#jumpForm .save').click();await p.locator('#dateDialog').waitFor({state:'hidden'});}
+async function chooseWheel(p,key,target){
+ const el=p.locator('#jump'+key);const n=Number(await el.getAttribute('aria-valuenow'));const delta=target-n;
+ if(delta!==0){const box=await el.boundingBox();await p.mouse.move(box.x+box.width/2,box.y+box.height/2);await p.mouse.wheel(0,delta*44)}
+ await p.waitForFunction(([key,target])=>Number(document.getElementById('jump'+key).getAttribute('aria-valuenow'))===target,[key,target]);
+ await p.waitForFunction(([key,target])=>{const el=document.getElementById('jump'+key);return Math.abs(el.scrollTop-(target-Number(el.getAttribute('aria-valuemin')))*44)<1},[key,target]);
+}
+async function setDate(p,date='2026-12-09'){await p.locator('#jump').click();if(await p.locator('#jumpYear').count()){const [year,month,day]=date.split('-').map(Number);await chooseWheel(p,'Year',year);await chooseWheel(p,'Month',month);await chooseWheel(p,'Day',day);assert.equal(await p.locator('#jumpDate').inputValue(),date)}else await p.locator('#jumpDate').fill(date);await p.locator('#jumpForm .save').click();await p.locator('#dateDialog').waitFor({state:'hidden'});}
 async function noOverflow(p){assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'document overflow');}
 async function filterTextFits(p){
  const measures=await p.evaluate(()=>{
@@ -49,13 +55,27 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  try{
  const ctx=await browser.newContext({viewport:{width,height:852},ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block',reducedMotion});
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);
+
+ await p.locator('#jump').click();
+ assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).color),'rgb(139, 202, 255)');
+ assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
+ const wheelGeometry=await p.locator('.date-wheel').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect(),r=el.querySelector('[data-current=true]').getBoundingClientRect();return {height:b.height,center:Math.abs(b.y+b.height/2-r.y-r.height/2),rows:el.querySelectorAll('.wheel-item').length}}));
+ for(const g of wheelGeometry){assert.equal(g.height,132);assert.ok(g.center<1,JSON.stringify(g));assert.ok(g.rows<=9)}
+ await capture(p,name+'-'+width+'-date-wheel');
+ await chooseWheel(p,'Day',31);await chooseWheel(p,'Month',2);assert.equal(await p.locator('#jumpDate').inputValue(),'2026-02-28');
+ await p.locator('#jumpYear').press('ArrowDown');await p.locator('#jumpYear').press('ArrowDown');await chooseWheel(p,'Day',29);assert.equal(await p.locator('#jumpDate').inputValue(),'2028-02-29');
+ await p.locator('#jumpYear').press('ArrowUp');assert.equal(await p.locator('#jumpDate').inputValue(),'2027-02-28');
+ await p.locator('#jumpYear').press('Home');assert.equal(await p.locator('#jumpYear').getAttribute('aria-valuenow'),'1900');await p.locator('#jumpYear').press('End');assert.equal(await p.locator('#jumpYear').getAttribute('aria-valuenow'),'9999');
+ await p.locator('#closeJump').click();await p.locator('#dateDialog').waitFor({state:'hidden'});assert.match(await p.locator('#month').textContent(),/Декабрь 2026/i);
+ await setDate(p,'2026-12-09');console.log('PASS date wheel',name,width,'scroll, aligned rows, leap year, bounds, cancel');
+
  const sheet=p.locator('#editor'),handle=p.locator('#sheetHandle'),add=p.locator('#add');
  await p.evaluate(()=>{window.sheetAnimationSeen=false;document.querySelector('#editor').addEventListener('transitionrun',e=>{if(e.propertyName==='transform'&&e.target.id==='editor')window.sheetAnimationSeen=true})});
  await add.click();await sheet.waitFor({state:'visible'});await p.waitForFunction(()=>!document.querySelector('#editor').classList.contains('sheet-enter'));
  if(reducedMotion==='no-preference')await p.waitForFunction(()=>window.sheetAnimationSeen);
  await p.waitForFunction(()=>Math.abs(new DOMMatrixReadOnly(getComputedStyle(document.querySelector('#editor')).transform).m42)<1);
- assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).borderTopColor),'rgb(232, 215, 168)');
- assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).color),'rgb(232, 215, 168)');
+ assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
+ assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).color),'rgb(139, 202, 255)');
  assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).boxShadow),'none');
  assert.equal(await p.locator('main').evaluate(x=>x.inert),true);
  assert.equal(await p.locator('#editor').evaluate(x=>x.matches(':modal')),true);
@@ -85,7 +105,7 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  await add.click();await sheet.waitFor({state:'visible'});await p.locator('#cancel').click();await sheet.waitFor({state:'hidden'});
  await add.click();await sheet.waitFor({state:'visible'});await p.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
  assert.equal(await p.locator('main').evaluate(x=>x.inert),false);assert.equal(await p.locator('body').evaluate(x=>x.classList.contains('event-sheet-open')),false);
- assert.deepEqual(errors,[]);await ctx.close();console.log('PASS sheet',name,width,reducedMotion,'champagne, modal, motion, drag, draft, close');
+ assert.deepEqual(errors,[]);await ctx.close();console.log('PASS sheet',name,width,reducedMotion,'uniform blue close, modal, motion, drag, draft, close');
  }finally{await browser.close()}
 }
 
@@ -122,7 +142,7 @@ async function dataRegression(engine,name){
  }finally{await browser.close()}
 }
 try{
- root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.0-month');await p.locator('#add').click();await capture(p,'before-0.5.0-editor');await ctx.close()}finally{await b.close()}
+ root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.0-month');await p.locator('#jump').click();await capture(p,'before-0.5.0-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.0-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])await dataRegression(engine,name);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){for(const width of [320,393,430])await sheetRegression(engine,name,width);await sheetRegression(engine,name,393,'reduce')}
