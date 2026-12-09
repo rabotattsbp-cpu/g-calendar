@@ -1,9 +1,9 @@
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.0";
-import {shiftDay} from "./core.mjs?v=0.5.0";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.0";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.0";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.0";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.0";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.1";
+import {shiftDay} from "./core.mjs?v=0.5.1";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.1";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.1";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.1";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.1";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -56,7 +56,13 @@ function renderTimeline(day,searching){const root=$("timeline"),previous=root.qu
  const byId=new Map(day.map(e=>[e.id,e]));for(const s of slots){const e=byId.get(s.id),b=node("button","slot cat-"+e.category,e.start+" "+e.title);b.style.top=s.start*.8+"px";b.style.height=(s.end-s.start)*.8+"px";b.title=e.start+" – "+e.end+" "+e.title;b.style.left=(s.lane/lanes*100)+"%";b.style.width=(100/lanes)+"%";b.setAttribute("aria-label",e.start+" – "+e.end+" "+e.title);b.disabled=blocked||busy;b.onclick=()=>openEditor(e);body.append(b)}sc.append(body);root.append(sc);if(keep){sc.scrollTop=top;sc.scrollLeft=left}else if(slots.length){sc.scrollTop=Math.max(0,slots[0].start*.8-48)}}
 function move(delta){const n=moveDate(selected,mode,delta);if(n)select(n)}
 function paintCategories(){for(const b of $("categoryChoices").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.category===$("category").value))}
-function editorContext(){const d=$("date").value;$("editorContext").textContent=validDate(d)?format(d,{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"Выбери дату"}
+function numericValue(id){
+ const value=$(id).value,target=$(id+"Value");
+ target.textContent=(id==="date"||id==="jumpDate")?(validDate(value)?format(value,{day:"numeric",month:"short",year:"numeric"}):"Выбери дату"):(/^\d{2}:\d{2}$/.test(value)?value:"—:—");
+}
+function syncEditorNumbers(){for(const id of ["date","start","end"])numericValue(id)}
+function editorContext(){const d=$("date").value;$("editorContext").textContent=validDate(d)?format(d,{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"Выбери дату";numericValue("date")}
+for(const id of ["date","start","end"])for(const event of ["input","change"])$(id).addEventListener(event,()=>numericValue(id));
 function toggleTime(){const a=$("allDay").checked;$("times").hidden=a;for(const id of ["start","end"]){$(id).disabled=a||busy;$(id).required=!a}}
 function currentDraft(){return draftSignature({title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}
 const sheet=$("editor"),sheetHandle=$("sheetHandle"),sheetBackground=document.querySelector("main");
@@ -116,10 +122,70 @@ sheetHandle.addEventListener("pointerup",e=>{
 for(const event of ["pointercancel","lostpointercapture"])sheetHandle.addEventListener(event,e=>{if(sheetDrag?.id===e.pointerId)resetSheetDrag()});
 sheetHandle.addEventListener("click",e=>{if(e.detail!==0)return;requestEditorClose()});
 
-function openEditor(e=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;$("editorTitle").textContent=e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";paintCategories();editorContext();toggleTime();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
+function openEditor(e=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;$("editorTitle").textContent=e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
 for(const [id,title] of Object.entries(CATEGORIES)){for(const target of ["category","filter"]){const o=node("option","",title);o.value=id;$(target).append(o)}const chip=node("button","category-chip cat-"+id,title);chip.type="button";chip.dataset.category=id;chip.onclick=()=>{$("category").value=id;paintCategories()};$("categoryChoices").append(chip)}
 $("category").onchange=paintCategories;$("date").onchange=editorContext;$("clearFilters").onclick=()=>{$("search").value="";$("filter").value="all";render()};
-$("jump").onclick=()=>{$("jumpDate").value=selected;$("jumpError").textContent="";$("dateDialog").showModal()};$("closeJump").onclick=()=>$("dateDialog").close();$("jumpForm").onsubmit=e=>{e.preventDefault();const d=$("jumpDate").value;if(!validDate(d)){$("jumpError").textContent="Выбери корректную дату";return}$("dateDialog").close();select(d)};
+// Virtual rows keep the entire supported year range scrollable without thousands of DOM nodes.
+const WHEEL_ROW=34,WHEEL_MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
+const wheelDate={day:1,month:1,year:2026};
+const wheelDays=()=>new Date(Date.UTC(wheelDate.year,wheelDate.month,0)).getUTCDate();
+const wheelSpecs={day:{el:$("jumpDay"),min:1,max:wheelDays,format:n=>String(n)},month:{el:$("jumpMonth"),min:1,max:()=>12,format:n=>WHEEL_MONTHS[n-1]},year:{el:$("jumpYear"),min:1900,max:()=>9999,format:n=>String(n)}};
+const wheelClamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+const wheelTimers=new Map(),wheelRemainders=new Map();
+function wheelWriteDate(){$("jumpDate").value=String(wheelDate.year).padStart(4,"0")+"-"+String(wheelDate.month).padStart(2,"0")+"-"+String(wheelDate.day).padStart(2,"0")}
+function paintWheel(key,position=false){
+ const w=wheelSpecs[key],max=w.max(),value=wheelClamp(wheelDate[key],w.min,max),track=w.el.firstElementChild,index=value-w.min;
+ wheelDate[key]=value;
+ track.style.height=(max-w.min+3)*WHEEL_ROW+"px";
+ if(position&&Math.abs(w.el.scrollTop-index*WHEEL_ROW)>.5)w.el.scrollTop=index*WHEEL_ROW;
+ w.el.setAttribute("aria-valuemax",String(max));w.el.setAttribute("aria-valuenow",String(value));w.el.setAttribute("aria-valuetext",w.format(value));
+ const from=Math.max(w.min,value-4),to=Math.min(max,value+4);
+ const signature=key+":"+from+":"+to+":"+value;
+ if(track.dataset.signature===signature)return;
+ track.dataset.signature=signature;const fragment=document.createDocumentFragment();
+ for(let n=from;n<=to;n++){const row=document.createElement("div");row.className="wheel-item";row.dataset.value=String(n);row.dataset.current=String(n===value);row.style.top=((n-w.min+1)*WHEEL_ROW)+"px";row.textContent=w.format(n);fragment.append(row)}
+ track.replaceChildren(fragment);
+}
+function changeWheel(key,value,position=true){
+ const w=wheelSpecs[key];wheelDate[key]=wheelClamp(value,w.min,w.max());
+ if(key!=="day"){wheelDate.day=Math.min(wheelDate.day,wheelDays());paintWheel("day",true)}
+ paintWheel(key,position);wheelWriteDate();
+}
+function readWheel(key){const w=wheelSpecs[key];return wheelClamp(Math.round(w.el.scrollTop/WHEEL_ROW)+w.min,w.min,w.max())}
+function clearWheelTimers(){for(const timer of wheelTimers.values())clearTimeout(timer);wheelTimers.clear();wheelRemainders.clear()}
+for(const [key,w] of Object.entries(wheelSpecs)){
+ // Desktop mouse/trackpad deltas are normalized; touch uses native momentum scrolling.
+ w.el.addEventListener("wheel",e=>{
+  if(!$("dateDialog").open||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+  e.preventDefault();
+  const pixels=e.deltaY*(e.deltaMode===1?WHEEL_ROW:e.deltaMode===2?w.el.clientHeight:1);
+  const total=(wheelRemainders.get(key)||0)+pixels,steps=Math.trunc(total/WHEEL_ROW);
+  wheelRemainders.set(key,total-steps*WHEEL_ROW);
+  if(!steps)return;
+  clearTimeout(wheelTimers.get(key));changeWheel(key,readWheel(key)+steps);
+ },{passive:false});
+ w.el.addEventListener("scroll",()=>{
+  if(!$("dateDialog").open)return;
+  changeWheel(key,readWheel(key),false);
+  clearTimeout(wheelTimers.get(key));
+  wheelTimers.set(key,setTimeout(()=>{if($("dateDialog").open)changeWheel(key,readWheel(key),true)},160));
+ },{passive:true});
+ w.el.addEventListener("keydown",e=>{
+  const delta={ArrowDown:1,ArrowUp:-1,PageDown:key==="year"?10:3,PageUp:key==="year"?-10:-3}[e.key];
+  if(delta===undefined&&e.key!=="Home"&&e.key!=="End")return;
+  e.preventDefault();clearTimeout(wheelTimers.get(key));changeWheel(key,e.key==="Home"?w.min:e.key==="End"?w.max():wheelDate[key]+delta);
+ });
+ w.el.addEventListener("click",e=>{const row=e.target.closest(".wheel-item");if(row&&w.el.contains(row)){clearTimeout(wheelTimers.get(key));changeWheel(key,Number(row.dataset.value))}});
+}
+function openDateWheel(){
+ clearWheelTimers();const [year,month,day]=selected.split("-").map(Number);Object.assign(wheelDate,{year,month,day});
+ $("jumpError").textContent="";$("dateDialog").showModal();
+ for(const key of ["year","month","day"])paintWheel(key,true);
+ wheelWriteDate();
+}
+$("jump").onclick=openDateWheel;$("closeJump").onclick=()=>$("dateDialog").close();
+$("dateDialog").addEventListener("close",clearWheelTimers);
+$("jumpForm").onsubmit=e=>{e.preventDefault();clearWheelTimers();for(const key of ["year","month","day"])changeWheel(key,readWheel(key));const d=$("jumpDate").value;if(!validDate(d)){$("jumpError").textContent="Выбери корректную дату";return}$("dateDialog").close();select(d)};
 $("grid").addEventListener("keydown",e=>{if(!e.target.matches(".day")||mode==="year")return;const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:mode==="day"?-1:-7,ArrowDown:mode==="day"?1:7}[e.key];if(delta===undefined)return;e.preventDefault();const d=shiftDay(e.target.dataset.date||selected,delta);if(d)select(d,true)});
 $("modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(b)setMode(b.dataset.mode)};$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
 $("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("today").onclick=()=>select(localToday());$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;

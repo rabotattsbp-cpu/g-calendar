@@ -16,7 +16,13 @@ const server=createServer({key:await readFile('/tmp/g-calendar-key.pem'),cert:aw
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='https://localhost:'+server.address().port+'/';
 const waitReady=async(p)=>{await p.locator('#grid .day').first().waitFor();await p.waitForFunction(()=>!document.querySelector('#add').disabled);};
-async function setDate(p,date='2026-12-09'){await p.locator('#jump').click();await p.locator('#jumpDate').fill(date);await p.locator('#jumpForm .save').click();await p.locator('#dateDialog').waitFor({state:'hidden'});}
+async function chooseWheel(p,key,target){
+ const el=p.locator('#jump'+key);const n=Number(await el.getAttribute('aria-valuenow'));const delta=target-n;const step=await el.evaluate(x=>parseFloat(getComputedStyle(x).getPropertyValue('--wheel-row')));assert.equal(step,34);
+ if(delta!==0){const box=await el.boundingBox();await p.mouse.move(box.x+box.width/2,box.y+box.height/2);await p.mouse.wheel(0,delta*step)}
+ await p.waitForFunction(([key,target])=>Number(document.getElementById('jump'+key).getAttribute('aria-valuenow'))===target,[key,target]);
+ await p.waitForFunction(([key,target])=>{const el=document.getElementById('jump'+key);return Math.abs(el.scrollTop-(target-Number(el.getAttribute('aria-valuemin')))*parseFloat(getComputedStyle(el).getPropertyValue('--wheel-row')))<1},[key,target]);
+}
+async function setDate(p,date='2026-12-09'){await p.locator('#jump').click();if(await p.locator('#jumpYear').count()){const [year,month,day]=date.split('-').map(Number);await chooseWheel(p,'Year',year);await chooseWheel(p,'Month',month);await chooseWheel(p,'Day',day);assert.equal(await p.locator('#jumpDate').inputValue(),date)}else await p.locator('#jumpDate').fill(date);await p.locator('#jumpForm .save').click();await p.locator('#dateDialog').waitFor({state:'hidden'});}
 async function noOverflow(p){assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'document overflow');}
 async function filterTextFits(p){
  const measures=await p.evaluate(()=>{
@@ -32,7 +38,7 @@ async function filterTextFits(p){
 }
 async function capture(p,name){await p.screenshot({path:'qa-evidence/'+name+'.png',fullPage:true});}
 async function exercise(engine,name,width){root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
- try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.0');assert.equal(await p.locator('#openData').count(),0);
+ try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.1');assert.equal(await p.locator('#openData').count(),0);
  for(const [mode,count,label] of [['month',42,'Предыдущий месяц'],['week',7,'Предыдущая неделя'],['day',1,'Предыдущий день'],['year',12,'Предыдущий год']]){await p.locator('[data-mode='+mode+']').click();assert.equal(await p.locator('#grid button').count(),count);assert.equal(await p.locator('#prev').getAttribute('aria-label'),label);await noOverflow(p);await filterTextFits(p);if(mode==='week')assert.match((await p.locator('#month').textContent()).replace(/\s+/gu,' '),/^7–13 дек\. 2026 г\.$/u);if(mode==='year')assert.equal(await p.locator('.mini small').first().evaluate(el=>getComputedStyle(el).textTransform),'none');await capture(p,name+'-'+width+'-'+mode);}
  await p.locator('[data-mode=week]').click();await setDate(p,'2026-12-30');const crossYear=(await p.locator('#month').textContent()).replace(/\s+/gu,' ');assert.match(crossYear,/28 дек\. 2026 г\. — 3 янв\. 2027 г\./u);await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-year');await setDate(p,'2026-04-30');assert.equal((await p.locator('#month').textContent()).replace(/\s+/gu,' '),'27 апр. — 3 мая 2026 г.');await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-month');await setDate(p,'2026-12-09');await p.locator('[data-mode=month]').click();
  for(const id of ['prev','next','add','jump']){const result=await p.locator('#'+id).evaluate(el=>{const s=el.querySelector('svg'),r=s.getBoundingClientRect(),b=el.getBoundingClientRect();return {center:Math.abs(r.y+r.height/2-b.y-b.height/2),height:b.height}});assert.ok(result.center<=1.5,id+' vertical center');assert.ok(result.height>=44,id+' target height');}
@@ -49,18 +55,48 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  try{
  const ctx=await browser.newContext({viewport:{width,height:852},ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block',reducedMotion});
  const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);
+
+ await p.locator('#jump').click();
+ assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).color),'rgb(139, 202, 255)');
+ assert.equal(await p.locator('#closeJump').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
+ const wheelGeometry=await p.locator('.date-wheel').evaluateAll(nodes=>nodes.map(el=>{const b=el.getBoundingClientRect(),r=el.querySelector('[data-current=true]').getBoundingClientRect();return {height:b.height,center:Math.abs(b.y+b.height/2-r.y-r.height/2),rows:el.querySelectorAll('.wheel-item').length}}));
+ for(const g of wheelGeometry){assert.equal(g.height,102);assert.ok(g.center<1,JSON.stringify(g));assert.ok(g.rows<=9)}
+ const luxury=await p.locator('.date-wheels').evaluate(el=>{const s=getComputedStyle(el),b=getComputedStyle(el,'::before'),r=getComputedStyle(el.querySelector('[data-current=true]'));return {border:s.borderTopWidth,bg:s.backgroundColor,band:b.backgroundImage,selected:r.color,weight:r.fontWeight,size:parseFloat(r.fontSize),height:el.getBoundingClientRect().height}});
+ assert.equal(luxury.border,'0px');assert.equal(luxury.bg,'rgb(18, 29, 46)');assert.match(luxury.band,/linear-gradient/);assert.equal(luxury.selected,'rgb(244, 248, 255)');assert.equal(luxury.weight,'500');assert.equal(luxury.size,width<=350?17:20);assert.equal(luxury.height,102);
+ await capture(p,name+'-'+width+'-date-wheel');
+ await chooseWheel(p,'Day',31);await chooseWheel(p,'Month',2);assert.equal(await p.locator('#jumpDate').inputValue(),'2026-02-28');
+ await p.locator('#jumpYear').press('ArrowDown');await p.locator('#jumpYear').press('ArrowDown');await chooseWheel(p,'Day',29);assert.equal(await p.locator('#jumpDate').inputValue(),'2028-02-29');
+ await p.locator('#jumpYear').press('ArrowUp');assert.equal(await p.locator('#jumpDate').inputValue(),'2027-02-28');
+ await p.locator('#jumpYear').press('Home');assert.equal(await p.locator('#jumpYear').getAttribute('aria-valuenow'),'1900');await p.locator('#jumpYear').press('End');assert.equal(await p.locator('#jumpYear').getAttribute('aria-valuenow'),'9999');
+ await p.locator('#closeJump').click();await p.locator('#dateDialog').waitFor({state:'hidden'});assert.match(await p.locator('#month').textContent(),/Декабрь 2026/i);
+ await setDate(p,'2026-12-09');console.log('PASS date wheel',name,width,'scroll, aligned rows, leap year, bounds, cancel');
+
  const sheet=p.locator('#editor'),handle=p.locator('#sheetHandle'),add=p.locator('#add');
  await p.evaluate(()=>{window.sheetAnimationSeen=false;document.querySelector('#editor').addEventListener('transitionrun',e=>{if(e.propertyName==='transform'&&e.target.id==='editor')window.sheetAnimationSeen=true})});
  await add.click();await sheet.waitFor({state:'visible'});await p.waitForFunction(()=>!document.querySelector('#editor').classList.contains('sheet-enter'));
  if(reducedMotion==='no-preference')await p.waitForFunction(()=>window.sheetAnimationSeen);
  await p.waitForFunction(()=>Math.abs(new DOMMatrixReadOnly(getComputedStyle(document.querySelector('#editor')).transform).m42)<1);
- assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).borderTopColor),'rgb(232, 215, 168)');
- assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).color),'rgb(232, 215, 168)');
+ assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
+ assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).color),'rgb(139, 202, 255)');
  assert.equal(await p.locator('#cancel').evaluate(x=>getComputedStyle(x).boxShadow),'none');
  assert.equal(await p.locator('main').evaluate(x=>x.inert),true);
  assert.equal(await p.locator('#editor').evaluate(x=>x.matches(':modal')),true);
  assert.equal(await p.locator('body').evaluate(x=>getComputedStyle(x).overflow),'hidden');
  assert.ok((await handle.boundingBox()).height>=44);
+ await handle.focus();
+ assert.equal(await handle.evaluate(x=>getComputedStyle(x).outlineStyle),'none');
+ assert.equal(await handle.evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
+ assert.equal(await handle.evaluate(x=>getComputedStyle(x).boxShadow),'none');
+ const geometry=await p.evaluate(()=>['date','start','end'].map(id=>{
+ const i=document.getElementById(id),s=i.parentElement,t=document.getElementById(id+'Value'),a=s.getBoundingClientRect(),b=t.getBoundingClientRect();
+ return {id,height:a.height,width:a.width,y:a.y,x:a.x,cx:Math.abs(a.x+a.width/2-b.x-b.width/2),cy:Math.abs(a.y+a.height/2-b.y-b.height/2),line:getComputedStyle(t).lineHeight,numeric:getComputedStyle(t).fontVariantNumeric,text:t.textContent}
+ }));
+ for(const g of geometry){assert.ok(Math.abs(g.height-46)<1,JSON.stringify(g));assert.ok(g.cx<1&&g.cy<1,JSON.stringify(g));assert.equal(g.line,'20px');assert.match(g.numeric,/tabular-nums/)}
+ assert.ok(Math.abs(geometry[1].y-geometry[2].y)<1);assert.ok(Math.abs(geometry[1].width-geometry[2].width)<1);assert.equal(geometry[1].text,'09:00');assert.equal(geometry[2].text,'10:00');assert.match(geometry[0].text,/9.*2026/);
+ await p.locator('#start').fill('08:15');assert.equal(await p.locator('#startValue').textContent(),'08:15');
+ await p.locator('#start').fill('09:00');await p.locator('#date').fill('2026-12-10');assert.match(await p.locator('#dateValue').textContent(),/10.*2026/);await p.locator('#date').fill('2026-12-09');await handle.focus();
+ await noOverflow(p);
+
  await capture(p,name+'-'+width+'-sheet-new-'+reducedMotion);
  const drag=async dy=>{const b=await handle.boundingBox();await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();await p.mouse.move(b.x+b.width/2,b.y+b.height/2+dy,{steps:8});assert.ok(await sheet.evaluate(x=>new DOMMatrixReadOnly(getComputedStyle(x).transform).m42)>=dy-2);await p.mouse.up()};
  await drag(28);assert.equal(await sheet.evaluate(x=>x.open),true);await p.waitForFunction(()=>Math.abs(new DOMMatrixReadOnly(getComputedStyle(document.querySelector('#editor')).transform).m42)<1);
@@ -71,7 +107,7 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  await add.click();await sheet.waitFor({state:'visible'});await p.locator('#cancel').click();await sheet.waitFor({state:'hidden'});
  await add.click();await sheet.waitFor({state:'visible'});await p.keyboard.press('Escape');await sheet.waitFor({state:'hidden'});
  assert.equal(await p.locator('main').evaluate(x=>x.inert),false);assert.equal(await p.locator('body').evaluate(x=>x.classList.contains('event-sheet-open')),false);
- assert.deepEqual(errors,[]);await ctx.close();console.log('PASS sheet',name,width,reducedMotion,'champagne, modal, motion, drag, draft, close');
+ assert.deepEqual(errors,[]);await ctx.close();console.log('PASS sheet',name,width,reducedMotion,'uniform blue close, modal, motion, drag, draft, close');
  }finally{await browser.close()}
 }
 
@@ -108,7 +144,7 @@ async function dataRegression(engine,name){
  }finally{await browser.close()}
 }
 try{
- root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.4.9-month');await p.locator('#add').click();await capture(p,'before-0.4.9-editor');await ctx.close()}finally{await b.close()}
+ root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.0-month');await p.locator('#jump').click();await capture(p,'before-0.5.0-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.0-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])await dataRegression(engine,name);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){for(const width of [320,393,430])await sheetRegression(engine,name,width);await sheetRegression(engine,name,393,'reduce')}
@@ -120,12 +156,12 @@ try{
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
  while(failedRequests===0&&Date.now()<failureDeadline)await delay(100);
  assert.ok(failedRequests>0,'failed asset was actually requested');
- await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.5.0')},{},{timeout:45000});
- assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.4.9')&&!k.includes('g-calendar-web-0.5.0')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.4.9');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.5.1')},{},{timeout:45000});
+ assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.0')&&!k.includes('g-calendar-web-0.5.1')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.0');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
  failAsset=false;
  // A second tab must block activation even after the first editor closes.
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await p.bringToFront();
- await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.4.9');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
- p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.4.9');await other.close();await p.bringToFront();
- console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.5.0',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.0')&&!k.includes('g-calendar-web-0.4.9')}));console.log('PASS update 0.4.9 -> 0.5.0, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
+ await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.0');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.0');await other.close();await p.bringToFront();
+ console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.5.1',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.1')&&!k.includes('g-calendar-web-0.5.0')}));console.log('PASS update 0.5.0 -> 0.5.1, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
 }finally{await new Promise(r=>server.close(r))}
