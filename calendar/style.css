@@ -41,7 +41,7 @@ input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{
 @media(max-width:480px){#editor{max-width:100%;width:100%;min-width:0;max-height:calc(100dvh - max(12px,env(safe-area-inset-top)));padding:10px max(16px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));overflow-y:auto;overflow-x:hidden}#editor .sheet-handle{margin-bottom:6px}}
 @media(max-width:360px){.version-label{display:inline-block;font-size:9px;line-height:1}#editor{padding-inline:12px}#editor .category-chip{padding-inline:7px}}
 
-/* 0.5.1 — visual alignment: shared stroke icons, stable baselines, touch controls. */
+/* 0.5.2 — visual alignment: shared stroke icons, stable baselines, touch controls. */
 .control-icon{display:block;width:22px;height:22px;flex:none;pointer-events:none}
 .month>button,#add,#clearFilters,#editor #cancel,#dateDialog #closeJump{display:grid;place-items:center;padding:0;line-height:1;flex-shrink:0}
 #add .control-icon{width:26px;height:26px;stroke-width:2.2}
@@ -63,7 +63,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 
 @media(max-width:360px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}}
 
-/* 0.5.1 QA: preserve complete Russian filter labels on narrow screens. */
+/* 0.5.2 QA: preserve complete Russian filter labels on narrow screens. */
 .filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(178px,1fr)}
 .filters #filter{padding-inline-start:9px}
 .filters:has(#clearFilters:not([hidden])){grid-template-columns:minmax(0,1fr) 44px;gap:8px}
@@ -73,7 +73,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 @media(max-width:375px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr)}}
 .grid.year .mini small{text-transform:none}
 
-/* 0.5.1: localized backup picker and stable week labels */
+/* 0.5.2: localized backup picker and stable week labels */
 .data-panel .restore-label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}.data-panel .restore-button{width:100%;min-height:44px;text-align:center}.month h1{overflow-wrap:normal}
 
 /* Event editor sheet — isolated from the calendar and date picker. */
@@ -93,7 +93,7 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 @media(max-width:480px){#editor #sheetHandle{margin:-10px auto -3px}}
 @media(prefers-reduced-motion:reduce){#editor[open],#editor::backdrop{transition:none!important}}
 
-/* 0.5.1 — keep the native picker, but share one visible numeric baseline. */
+/* 0.5.2 — keep the native picker, but share one visible numeric baseline. */
 #editor #sheetHandle,#editor #sheetHandle:focus,#editor #sheetHandle:focus-visible,#editor #sheetHandle:active{border:0;outline:none;box-shadow:none;background:transparent;-webkit-tap-highlight-color:transparent}
 #editor #sheetHandle:focus-visible::before{background:#bdc9d8}
 #editor,#dateDialog{--field-height:46px;--field-value-line:20px}
@@ -115,7 +115,7 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 #dateDialog .wheel-caption{margin:12px 0 7px;font-size:13px;line-height:18px;color:var(--muted)}
 .date-wheels{--wheel-row:34px;position:relative;display:grid;grid-template-columns:minmax(0,.68fr) minmax(0,1.45fr) minmax(0,.94fr);height:calc(3 * var(--wheel-row));overflow:hidden;border:0;border-radius:14px;background:#121d2e;box-sizing:content-box;isolation:isolate}
 .date-wheels::before{content:"";position:absolute;left:5px;right:5px;top:var(--wheel-row);height:var(--wheel-row);border-radius:5px;background:linear-gradient(90deg,transparent 0%,rgba(139,202,255,.55) 50%,transparent 100%) top/100% 1px no-repeat,linear-gradient(90deg,transparent 0%,rgba(139,202,255,.55) 50%,transparent 100%) bottom/100% 1px no-repeat,rgba(139,202,255,.035);pointer-events:none}
-.date-wheel{height:calc(3 * var(--wheel-row));position:relative;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:none;scroll-behavior:auto;overflow-anchor:none;outline-offset:-3px;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.date-wheel{height:calc(3 * var(--wheel-row));position:relative;overflow:hidden;overscroll-behavior:contain;touch-action:none;scrollbar-width:none;scroll-behavior:auto;overflow-anchor:none;outline-offset:-3px;font-variant-numeric:tabular-nums;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .date-wheel::-webkit-scrollbar{display:none}
 .date-wheel:focus-visible{outline:1px solid var(--blue);border-radius:12px}
 .wheel-track{position:relative;width:100%;pointer-events:none}
@@ -126,3 +126,16 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 .date-wheels::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to bottom,rgba(18,29,46,.30) 0%,transparent 34%,transparent 66%,rgba(18,29,46,.30) 100%)}
 #dateDialog .save{margin-top:16px}
 @media(max-width:350px){.wheel-item{font-size:15px}#dateDialog{padding:16px}}
+
+/* G Luxury: one liquid capsule, independent leading/trailing edges.
+   Geometry exactly matches the existing four equal grid cells; no content relayout. */
+#modes{position:relative;isolation:isolate;--mode-index:2;--mode-rest:1}
+#modes::before{content:"";position:absolute;z-index:0;pointer-events:none;top:4px;bottom:4px;left:calc(4px + var(--mode-index) * (25% - 1px));right:calc(4px + var(--mode-rest) * (25% - 1px));border-radius:13px;background:linear-gradient(145deg,#2b4866,#233c57);box-shadow:0 2px 6px #0002}
+#modes button{position:relative;z-index:1}
+#modes button[aria-pressed=true]{background:transparent;box-shadow:none}
+@media(prefers-reduced-motion:no-preference){
+ #modes[data-motion=forward]::before{transition:left 340ms cubic-bezier(.48,.04,.30,1),right 340ms cubic-bezier(.16,.78,.26,1)}
+ #modes[data-motion=backward]::before{transition:left 340ms cubic-bezier(.16,.78,.26,1),right 340ms cubic-bezier(.48,.04,.30,1)}
+ #modes button{transition:color 180ms ease-out}
+}
+@media(prefers-reduced-motion:reduce){#modes::before,#modes button{transition:none!important}}

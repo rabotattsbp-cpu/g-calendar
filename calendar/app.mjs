@@ -1,9 +1,9 @@
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.1";
-import {shiftDay} from "./core.mjs?v=0.5.1";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.1";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.1";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.1";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.1";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.2";
+import {shiftDay} from "./core.mjs?v=0.5.2";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.2";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.2";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.2";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.2";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -39,7 +39,12 @@ function render(){
  $("month").textContent=mode==="year"?String(y):mode==="day"?format(selected,{day:"numeric",month:"long"}):mode==="week"?weekTitle(week):format(selected,{month:"long",year:"numeric"});
  const prevLabel={day:"Предыдущий день",week:"Предыдущая неделя",month:"Предыдущий месяц",year:"Предыдущий год"},nextLabel={day:"Следующий день",week:"Следующая неделя",month:"Следующий месяц",year:"Следующий год"};$("prev").setAttribute("aria-label",prevLabel[mode]);$("next").setAttribute("aria-label",nextLabel[mode]);$("month").textContent=$("month").textContent.replace(/^./u,c=>c.toLocaleUpperCase("ru-RU"));
  $("prev").disabled=!moveDate(selected,mode,-1);$("next").disabled=!moveDate(selected,mode,1);$("selected").textContent=format(selected,{weekday:"long",day:"numeric",month:"long"});
- for(const b of $("modes").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+ const modes=$("modes"),modeIndex=["day","week","month","year"].indexOf(mode),previous=modes.dataset.selectedIndex;
+ if(previous!==String(modeIndex)){
+  if(previous!==undefined){modes.dataset.motion=modeIndex>Number(previous)?"forward":"backward"}
+  modes.style.setProperty("--mode-index",String(modeIndex));modes.style.setProperty("--mode-rest",String(3-modeIndex));modes.dataset.selectedIndex=String(modeIndex);
+ }
+ for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  const query=$("search").value,cat=$("filter").value,filtered=searchEvents(events,query,cat),dots=dayMarkers(filtered);const grid=$("grid");grid.replaceChildren();grid.className="grid"+(mode==="year"?" year":mode==="day"?" single":"");$("weekdays").hidden=!["week","month"].includes(mode);
  if(mode==="year"){const counts=new Map();for(const e of filtered)counts.set(e.date.slice(0,7),(counts.get(e.date.slice(0,7))??0)+1);for(let i=1;i<=12;i++){const d=y+"-"+String(i).padStart(2,"0")+"-01",b=node("button","mini",format(d,{month:"long"}));b.append(node("small","",summaryText(counts.get(d.slice(0,7))??0)));b.setAttribute("aria-pressed",String(i===m));if(y===Number(localToday().slice(0,4))&&i===Number(localToday().slice(5,7)))b.setAttribute("aria-current","date");b.onclick=()=>{selected=d;setMode("month")};grid.append(b)}}
  else if(mode==="day"){grid.append(dayButton(selected,true,dots))}
@@ -131,51 +136,94 @@ const wheelDate={day:1,month:1,year:2026};
 const wheelDays=()=>new Date(Date.UTC(wheelDate.year,wheelDate.month,0)).getUTCDate();
 const wheelSpecs={day:{el:$("jumpDay"),min:1,max:wheelDays,format:n=>String(n)},month:{el:$("jumpMonth"),min:1,max:()=>12,format:n=>WHEEL_MONTHS[n-1]},year:{el:$("jumpYear"),min:1900,max:()=>9999,format:n=>String(n)}};
 const wheelClamp=(n,min,max)=>Math.max(min,Math.min(max,n));
-const wheelTimers=new Map(),wheelRemainders=new Map();
+const wheelRemainders=new Map(),wheelRows=new Map();
+let wheelGesture=null,wheelMotion=null,wheelClickUntil=0;
+const wheelReduced=()=>matchMedia("(prefers-reduced-motion: reduce)").matches;
 function wheelWriteDate(){$("jumpDate").value=String(wheelDate.year).padStart(4,"0")+"-"+String(wheelDate.month).padStart(2,"0")+"-"+String(wheelDate.day).padStart(2,"0")}
 function paintWheel(key,position=false){
  const w=wheelSpecs[key],max=w.max(),value=wheelClamp(wheelDate[key],w.min,max),track=w.el.firstElementChild,index=value-w.min;
  wheelDate[key]=value;
- track.style.height=(max-w.min+3)*WHEEL_ROW+"px";
+ const height=(max-w.min+3)*WHEEL_ROW+"px";if(track.style.height!==height)track.style.height=height;
  if(position&&Math.abs(w.el.scrollTop-index*WHEEL_ROW)>.5)w.el.scrollTop=index*WHEEL_ROW;
- w.el.setAttribute("aria-valuemax",String(max));w.el.setAttribute("aria-valuenow",String(value));w.el.setAttribute("aria-valuetext",w.format(value));
+ for(const [name,v] of [["aria-valuemax",max],["aria-valuenow",value],["aria-valuetext",w.format(value)]])if(w.el.getAttribute(name)!==String(v))w.el.setAttribute(name,String(v));
+ let rows=wheelRows.get(key);if(!rows){rows=new Map();wheelRows.set(key,rows)}
  const from=Math.max(w.min,value-4),to=Math.min(max,value+4);
- const signature=key+":"+from+":"+to+":"+value;
- if(track.dataset.signature===signature)return;
- track.dataset.signature=signature;const fragment=document.createDocumentFragment();
- for(let n=from;n<=to;n++){const row=document.createElement("div");row.className="wheel-item";row.dataset.value=String(n);row.dataset.current=String(n===value);row.style.top=((n-w.min+1)*WHEEL_ROW)+"px";row.textContent=w.format(n);fragment.append(row)}
- track.replaceChildren(fragment);
+ // Retain every overlapping row; never recreate the visible track during movement.
+ for(const [n,row] of rows)if(n<from||n>to){row.remove();rows.delete(n)}
+ for(let n=from;n<=to;n++){
+  let row=rows.get(n);if(!row){row=document.createElement("div");row.className="wheel-item";row.dataset.value=String(n);row.style.top=((n-w.min+1)*WHEEL_ROW)+"px";row.textContent=w.format(n);track.append(row);rows.set(n,row)}
+  const selected=String(n===value);if(row.dataset.current!==selected)row.dataset.current=selected;
+ }
 }
 function changeWheel(key,value,position=true){
- const w=wheelSpecs[key];wheelDate[key]=wheelClamp(value,w.min,w.max());
- if(key!=="day"){wheelDate.day=Math.min(wheelDate.day,wheelDays());paintWheel("day",true)}
+ const w=wheelSpecs[key],previous=wheelDate[key];wheelDate[key]=wheelClamp(value,w.min,w.max());
+ if(key!=="day"&&previous!==wheelDate[key]){const old=wheelDate.day;wheelDate.day=Math.min(old,wheelDays());paintWheel("day",old!==wheelDate.day)}
  paintWheel(key,position);wheelWriteDate();
 }
 function readWheel(key){const w=wheelSpecs[key];return wheelClamp(Math.round(w.el.scrollTop/WHEEL_ROW)+w.min,w.min,w.max())}
-function clearWheelTimers(){for(const timer of wheelTimers.values())clearTimeout(timer);wheelTimers.clear();wheelRemainders.clear()}
+function setWheelOffset(key,offset){
+ const w=wheelSpecs[key],pos=wheelClamp(offset,0,(w.max()-w.min)*WHEEL_ROW);
+ // Materialize the destination before moving the viewport; only one writer controls scrolling.
+ const next=wheelClamp(Math.round(pos/WHEEL_ROW)+w.min,w.min,w.max());
+ if(next!==wheelDate[key])changeWheel(key,next,false);
+ w.el.scrollTop=pos;
+}
+function stopWheelMotion(snap=false){
+ const m=wheelMotion;if(!m)return;cancelAnimationFrame(m.frame);wheelMotion=null;
+ if(snap)changeWheel(m.key,readWheel(m.key),true);
+}
+function clearWheelTimers(){
+ stopWheelMotion();if(wheelGesture){cancelAnimationFrame(wheelGesture.frame);const w=wheelSpecs[wheelGesture.key];try{if(w.el.hasPointerCapture(wheelGesture.id))w.el.releasePointerCapture(wheelGesture.id)}catch{}wheelGesture=null}
+ wheelRemainders.clear();
+}
+function settleWheel(key,velocity=0){
+ stopWheelMotion();const w=wheelSpecs[key],from=w.el.scrollTop;
+ const travel=wheelReduced()?0:wheelClamp(velocity*140,-WHEEL_ROW*5,WHEEL_ROW*5);
+ const target=wheelClamp(Math.round((from+travel)/WHEEL_ROW)*WHEEL_ROW,0,(w.max()-w.min)*WHEEL_ROW);
+ if(wheelReduced()||Math.abs(target-from)<1){setWheelOffset(key,target);changeWheel(key,readWheel(key),true);return}
+ const duration=wheelClamp(150+Math.abs(target-from)*.55,150,300),start=performance.now(),m={key,frame:0};wheelMotion=m;
+ const tick=now=>{if(wheelMotion!==m||!$("dateDialog").open)return;const t=wheelClamp((now-start)/duration,0,1);setWheelOffset(key,from+(target-from)*(1-(1-t)**3));if(t<1)m.frame=requestAnimationFrame(tick);else{wheelMotion=null;changeWheel(key,readWheel(key),true)}};
+ m.frame=requestAnimationFrame(tick);
+}
 for(const [key,w] of Object.entries(wheelSpecs)){
- // Desktop mouse/trackpad deltas are normalized; touch uses native momentum scrolling.
+ // A single, frame-coalesced pointer controller replaces native momentum plus competing snap timers.
+ w.el.addEventListener("pointerdown",e=>{
+  if(!$("dateDialog").open||e.pointerType==="mouse"||!e.isPrimary||wheelGesture)return;
+  stopWheelMotion(wheelMotion?.key!==key);wheelRemainders.clear();
+  wheelGesture={key,id:e.pointerId,x:e.clientX,y:e.clientY,lastY:e.clientY,lastT:performance.now(),velocity:0,origin:w.el.scrollTop,offset:w.el.scrollTop,frame:0,moved:false,horizontal:false};
+  try{w.el.setPointerCapture(e.pointerId)}catch{}e.preventDefault();
+ });
+ w.el.addEventListener("pointermove",e=>{
+  const g=wheelGesture;if(!g||g.key!==key||g.id!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y,now=performance.now();
+  if(!g.moved&&!g.horizontal&&Math.max(Math.abs(dx),Math.abs(dy))>=4){if(Math.abs(dx)>Math.abs(dy)*1.3)g.horizontal=true;else g.moved=true}
+  if(!g.moved)return;
+  const dt=Math.max(1,now-g.lastT),v=wheelClamp((g.lastY-e.clientY)/dt,-2,2);
+  g.velocity=dt>90?v:g.velocity*.35+v*.65;g.lastY=e.clientY;g.lastT=now;g.offset=g.origin-dy;
+  if(!g.frame)g.frame=requestAnimationFrame(()=>{g.frame=0;if(wheelGesture===g)setWheelOffset(key,g.offset)});
+  e.preventDefault();
+ });
+ const endGesture=(e,cancelled=false)=>{
+  const g=wheelGesture;if(!g||g.key!==key||g.id!==e.pointerId)return;
+  cancelAnimationFrame(g.frame);wheelGesture=null;wheelClickUntil=performance.now()+450;
+  if(g.moved){setWheelOffset(key,g.offset);settleWheel(key,!cancelled&&performance.now()-g.lastT<90?g.velocity:0)}
+  else if(!cancelled&&!g.horizontal){const b=w.el.getBoundingClientRect();const n=Math.round((w.el.scrollTop+e.clientY-b.top-WHEEL_ROW*1.5)/WHEEL_ROW)+w.min;changeWheel(key,n)}
+  else settleWheel(key);
+  try{if(w.el.hasPointerCapture(e.pointerId))w.el.releasePointerCapture(e.pointerId)}catch{}e.preventDefault();
+ };
+ w.el.addEventListener("pointerup",e=>endGesture(e));w.el.addEventListener("pointercancel",e=>endGesture(e,true));w.el.addEventListener("lostpointercapture",e=>endGesture(e,true));
  w.el.addEventListener("wheel",e=>{
   if(!$("dateDialog").open||e.ctrlKey||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
-  e.preventDefault();
+  e.preventDefault();if(wheelGesture)return;stopWheelMotion(true);
   const pixels=e.deltaY*(e.deltaMode===1?WHEEL_ROW:e.deltaMode===2?w.el.clientHeight:1);
   const total=(wheelRemainders.get(key)||0)+pixels,steps=Math.trunc(total/WHEEL_ROW);
-  wheelRemainders.set(key,total-steps*WHEEL_ROW);
-  if(!steps)return;
-  clearTimeout(wheelTimers.get(key));changeWheel(key,readWheel(key)+steps);
+  wheelRemainders.set(key,total-steps*WHEEL_ROW);if(steps)changeWheel(key,readWheel(key)+steps);
  },{passive:false});
- w.el.addEventListener("scroll",()=>{
-  if(!$("dateDialog").open)return;
-  changeWheel(key,readWheel(key),false);
-  clearTimeout(wheelTimers.get(key));
-  wheelTimers.set(key,setTimeout(()=>{if($("dateDialog").open)changeWheel(key,readWheel(key),true)},160));
- },{passive:true});
  w.el.addEventListener("keydown",e=>{
   const delta={ArrowDown:1,ArrowUp:-1,PageDown:key==="year"?10:3,PageUp:key==="year"?-10:-3}[e.key];
   if(delta===undefined&&e.key!=="Home"&&e.key!=="End")return;
-  e.preventDefault();clearTimeout(wheelTimers.get(key));changeWheel(key,e.key==="Home"?w.min:e.key==="End"?w.max():wheelDate[key]+delta);
+  e.preventDefault();if(wheelGesture)return;stopWheelMotion(true);changeWheel(key,e.key==="Home"?w.min:e.key==="End"?w.max():wheelDate[key]+delta);
  });
- w.el.addEventListener("click",e=>{const row=e.target.closest(".wheel-item");if(row&&w.el.contains(row)){clearTimeout(wheelTimers.get(key));changeWheel(key,Number(row.dataset.value))}});
+ w.el.addEventListener("click",e=>{if(e.detail!==0&&performance.now()<wheelClickUntil){e.preventDefault();return}const row=e.target.closest(".wheel-item");if(row&&w.el.contains(row)){stopWheelMotion(true);changeWheel(key,Number(row.dataset.value))}});
 }
 function openDateWheel(){
  clearWheelTimers();const [year,month,day]=selected.split("-").map(Number);Object.assign(wheelDate,{year,month,day});
