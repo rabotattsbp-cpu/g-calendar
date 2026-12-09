@@ -1,4 +1,4 @@
-const CACHE="g-calendar-web-0.4.7",PREFIX="g-calendar-web-",FILES=["./","./index.html","./style.css?v=0.4.7","./app.mjs?v=0.4.7","./core.mjs?v=0.4.7","./storage.mjs?v=0.4.7","./backup.mjs?v=0.4.7","./ui.mjs?v=0.4.7","./update.mjs?v=0.4.7","./manifest.webmanifest","./icon.svg"];
+const CACHE="g-calendar-web-0.4.8",PREFIX="g-calendar-web-",FILES=["./","./index.html","./style.css?v=0.4.8","./app.mjs?v=0.4.8","./core.mjs?v=0.4.8","./storage.mjs?v=0.4.8","./backup.mjs?v=0.4.8","./ui.mjs?v=0.4.8","./update.mjs?v=0.4.8","./manifest.webmanifest","./icon.svg"];
 const urls=new Set(FILES.map(p=>new URL(p,self.registration.scope).href));
 function validAsset(path,response){if(response.status!==200||response.redirected||response.headers.has("content-range"))return false;const type=response.headers.get("content-type")||"";const name=path.split("?")[0];if(name.endsWith(".mjs"))return /javascript|ecmascript/.test(type);if(name.endsWith(".css"))return type.includes("text/css");if(name.endsWith(".webmanifest"))return /json|manifest/.test(type);if(name.endsWith(".svg"))return type.includes("image/svg+xml");return type.includes("text/html")}
 const INSTALL_TIMEOUT=30000;
@@ -15,7 +15,7 @@ self.addEventListener("install",e=>e.waitUntil((async()=>{
    if(bytes.byteLength===0)throw Error("Empty shell response: "+path);
    if(path==="./"||path==="./index.html"){
     const markup=new TextDecoder().decode(bytes);
-    if(!markup.includes("Web preview 0.4.7")||!markup.includes("app.mjs?v=0.4.7"))throw Error("Wrong shell version");
+    if(!markup.includes("Web preview 0.4.8")||!markup.includes("app.mjs?v=0.4.8"))throw Error("Wrong shell version");
    }
    if(controller.signal.aborted)throw Error("Shell download timed out");
    await cache.put(request,response);
