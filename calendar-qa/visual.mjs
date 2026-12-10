@@ -145,6 +145,23 @@ async function appearanceRegression(engine,name,width){
  const pearl=await p.evaluate(()=>{const s=getComputedStyle(document.documentElement),read=sel=>getComputedStyle(document.querySelector(sel));return {tokens:['--bg','--panel','--accent','--white'].map(k=>s.getPropertyValue(k).trim().toUpperCase()),body:read('body').color,panel:read('.panel').backgroundImage,primary:read('#add').backgroundImage,capsule:getComputedStyle(document.querySelector('#modes'),'::before').backgroundImage,search:read('#search').backgroundColor,day:read('.day[aria-pressed=true]').backgroundImage}});
  assert.deepEqual(pearl.tokens,['#EFF4F9','#FFFFFF','#A4C9E9','#152D45']);assert.equal(pearl.body,'rgb(21, 45, 69)');assert.equal(pearl.search,'rgb(255, 255, 255)');for(const image of [pearl.panel,pearl.primary,pearl.capsule,pearl.day])assert.match(image,/linear-gradient/);assert.match(pearl.primary,/164, 201, 233/);assert.match(pearl.day,/164, 201, 233/);
  console.log('PASS Arctic Pearl palette',name,width);
+ const navContrast=await p.evaluate(()=>{
+  const style=(sel,pseudo)=>getComputedStyle(document.querySelector(sel),pseudo);
+  const lum=rgb=>{const c=rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+  const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+  const rgb=str=>[...str.matchAll(/rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\)/g)].map(m=>m.slice(1).map(Number));
+  const outline=[112,136,159],outer=[[229,239,247],[242,247,252],[255,255,255]];
+  const mode=style('#modes','::before'),prev=style('#prev'),next=style('#next');
+  const label=rgb(style('#modes [aria-pressed=true]').color)[0],arrow=rgb(prev.color)[0];
+  return {capsule:mode.backgroundImage,prev:prev.backgroundImage,next:next.backgroundImage,shadows:[mode.boxShadow,prev.boxShadow,next.boxShadow],edge:Math.min(...outer.map(c=>ratio(outline,c))),label:Math.min(...rgb(mode.backgroundImage).map(c=>ratio(label,c))),arrow:Math.min(...rgb(prev.backgroundImage).map(c=>ratio(arrow,c))),targets:['#prev','#next','#modes [aria-pressed=true]'].map(sel=>{const b=document.querySelector(sel).getBoundingClientRect();return [b.width,b.height]})};
+ });
+ assert.match(navContrast.capsule,/231, 241, 250/);assert.match(navContrast.capsule,/191, 216, 237/);
+ assert.equal(navContrast.prev,navContrast.next);assert.match(navContrast.prev,/197, 219, 238/);
+ for(const shadow of navContrast.shadows)assert.match(shadow,/112, 136, 159/);
+ assert.ok(navContrast.edge>=3,JSON.stringify(navContrast));assert.ok(navContrast.label>=4.5,JSON.stringify(navContrast));assert.ok(navContrast.arrow>=3,JSON.stringify(navContrast));
+ for(const [w,h] of navContrast.targets)assert.ok(w>=44&&h>=44);
+ console.log('PASS light navigation contrast',name,width,JSON.stringify(navContrast));
+
  await p.locator('#appearancePanel summary').click();await p.evaluate(()=>scrollTo(0,0));await capture(p,name+'-'+width+'-light-month');await testImmediateCapsule(p,name,width);
  for(const m of ['day','week','year','month']){await p.locator('[data-mode='+m+']').click();await waitModeCapsule(p);await noOverflow(p);await filterTextFits(p)}
  await p.locator('#jump').click();const wheel=await p.locator('.date-wheels').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,selected:getComputedStyle(el.querySelector('[data-current=true]')).color,height:el.getBoundingClientRect().height}));assert.deepEqual(wheel,{bg:'rgb(234, 242, 249)',selected:'rgb(21, 45, 69)',height:102});await chooseWheel(p,'Day',10);await capture(p,name+'-'+width+'-light-wheel');await p.locator('#closeJump').click();await p.locator('#dateDialog').waitFor({state:'hidden'});
