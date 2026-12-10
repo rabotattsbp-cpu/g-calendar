@@ -146,21 +146,21 @@ async function appearanceRegression(engine,name,width){
  assert.deepEqual(pearl.tokens,['#EFF4F9','#FFFFFF','#A4C9E9','#152D45']);assert.equal(pearl.body,'rgb(21, 45, 69)');assert.equal(pearl.search,'rgb(255, 255, 255)');for(const image of [pearl.panel,pearl.primary,pearl.capsule,pearl.day])assert.match(image,/linear-gradient/);assert.match(pearl.primary,/164, 201, 233/);assert.match(pearl.day,/164, 201, 233/);
  console.log('PASS Arctic Pearl palette',name,width);
  // Theme changes can animate box-shadow; wait for the intended computed style, not an arbitrary delay.
- await p.waitForFunction(()=>['#prev','#next','#modes'].every(sel=>{const shadow=getComputedStyle(document.querySelector(sel),sel==='#modes'?'::before':null).boxShadow;return shadow.includes('117, 139, 162')&&shadow.includes(sel==='#modes'?'0px 3px 8px':'0px 4px 9px')}),{},{timeout:3000});
+ await p.waitForFunction(()=>['#prev','#next','#modes'].every(sel=>{const shadow=getComputedStyle(document.querySelector(sel),sel==='#modes'?'::before':null).boxShadow;return shadow.includes('117, 139, 162')&&shadow.includes('166, 190, 211')&&shadow.includes('0px -1px 0px')&&shadow.includes(sel==='#modes'?'0px 3px 8px':'0px 4px 9px')}),{},{timeout:3000});
  const navContrast=await p.evaluate(()=>{
   const style=(sel,pseudo)=>getComputedStyle(document.querySelector(sel),pseudo);
   const lum=rgb=>{const c=rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
   const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
   const rgb=str=>[...str.matchAll(/rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\)/g)].map(m=>m.slice(1).map(Number));
-  const outline=[117,139,162],outer=[[229,239,247],[242,247,252],[255,255,255]];
+  const lowerEdge=[117,139,162],lightOutline=[166,190,211],outer=[[229,239,247],[242,247,252],[255,255,255]];
   const mode=style('#modes','::before'),prev=style('#prev'),next=style('#next');
   const label=rgb(style('#modes [aria-pressed=true]').color)[0],arrow=rgb(prev.color)[0];
-  return {capsule:mode.backgroundImage,prev:prev.backgroundImage,next:next.backgroundImage,shadows:[mode.boxShadow,prev.boxShadow,next.boxShadow],edge:Math.min(...outer.map(c=>ratio(outline,c))),label:Math.min(...rgb(mode.backgroundImage).map(c=>ratio(label,c))),arrow:Math.min(...rgb(prev.backgroundImage).map(c=>ratio(arrow,c))),targets:['#prev','#next','#modes [aria-pressed=true]'].map(sel=>{const b=document.querySelector(sel).getBoundingClientRect();return [b.width,b.height]})};
+  return {capsule:mode.backgroundImage,prev:prev.backgroundImage,next:next.backgroundImage,shadows:[mode.boxShadow,prev.boxShadow,next.boxShadow],edge:Math.min(...outer.map(c=>ratio(lowerEdge,c))),outline:Math.min(...outer.map(c=>ratio(lightOutline,c))),label:Math.min(...rgb(mode.backgroundImage).map(c=>ratio(label,c))),arrow:Math.min(...rgb(prev.backgroundImage).map(c=>ratio(arrow,c))),targets:['#prev','#next','#modes [aria-pressed=true]'].map(sel=>{const b=document.querySelector(sel).getBoundingClientRect();return [b.width,b.height]})};
  });
  assert.match(navContrast.capsule,/216, 233, 247/);assert.match(navContrast.capsule,/164, 201, 233/);
  assert.equal(navContrast.prev,navContrast.next);assert.match(navContrast.prev,/220, 235, 247/);assert.match(navContrast.prev,/177, 208, 234/);
- for(const shadow of navContrast.shadows){assert.match(shadow,/117, 139, 162/);assert.match(shadow,/49, 93, 128/);assert.match(shadow,/0px 3px 8px|0px 4px 9px/)}
- assert.ok(navContrast.edge>=3,JSON.stringify(navContrast));assert.ok(navContrast.label>=4.5,JSON.stringify(navContrast));assert.ok(navContrast.arrow>=3,JSON.stringify(navContrast));
+ for(const shadow of navContrast.shadows){assert.match(shadow,/rgba?\(117, 139, 162(?:, 1)?\) 0px -1px 0px 0px inset/);assert.match(shadow,/rgba?\(166, 190, 211(?:, 1)?\) 0px 0px 0px 1px inset/);assert.match(shadow,/49, 93, 128/);assert.match(shadow,/0px 3px 8px|0px 4px 9px/)}
+ assert.ok(navContrast.edge>=3,JSON.stringify(navContrast));assert.ok(navContrast.outline<navContrast.edge&&navContrast.outline>1,JSON.stringify(navContrast));assert.ok(navContrast.label>=4.5,JSON.stringify(navContrast));assert.ok(navContrast.arrow>=3,JSON.stringify(navContrast));
  for(const [w,h] of navContrast.targets)assert.ok(w>=44&&h>=44);
  console.log('PASS light navigation contrast',name,width,JSON.stringify(navContrast));
 
