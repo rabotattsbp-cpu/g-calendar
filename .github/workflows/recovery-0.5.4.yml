@@ -1,0 +1,62 @@
+name: Calendar stable 0.5.4 independent recovery archive
+on:
+  push:
+    branches:
+      - backup/g-calendar-0.5.4-recovery
+permissions:
+  contents: read
+jobs:
+  recovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Reconstruct previously approved stable snapshot without rerunning browser CI
+        shell: bash
+        run: |
+          set -euo pipefail
+          ROOT=/tmp/g-calendar-recovery
+          mkdir -p "$ROOT/source" "$ROOT/baseline/0.5.3"
+          git archive c4f73828ab39b44606604dc2f986e18f1ead33ca | tar -x -C "$ROOT/source"
+          git archive 5ad557d9bafd89393ef47f04e1e6d3a97f9ceb57 calendar | tar -x -C "$ROOT/baseline/0.5.3"
+          node "$ROOT/source/tools/package-release.mjs" 0.5.4 "$ROOT/release"
+          echo "3fcaa9fbf5c7b788c9995e00f18471ba57a9c278db05fe705d11e5282309b346  $ROOT/release/release-manifest.json" | sha256sum -c -
+          diff -r "$ROOT/source/calendar" "$ROOT/release/calendar"
+          printf '%s\n' 'c4f73828ab39b44606604dc2f986e18f1ead33ca' > "$ROOT/SOURCE_COMMIT.txt"
+          printf '%s\n' '41aaf8e755a7e3e597eae4a4f201110054dbab8b' > "$ROOT/SOURCE_TREE.txt"
+          cat > "$ROOT/RECOVERY.md" <<'EOF'
+          # G Calendar 0.5.4 — независимое восстановление
+          Стабильная версия, CI 48466364218 success, Pages 48469771674 success.
+          Исходный испытанный коммит c4f73828ab39b44606604dc2f986e18f1ead33ca.
+          release/calendar — 11 ресурсов опубликованного приложения; source — полный снимок испытанного репозитория, включая тесты, инструкции и workflow. baseline/0.5.3/calendar — предыдущая версия для браузерной регрессии. История git не включена. Личные события не включены, сохраняйте экспорт JSON отдельно. Нативный iPhone не испытан.
+          Для восстановления распакуйте архив, выполните sha256sum -c SHA256SUMS. Содержимое release/calendar разместите на статическом HTTPS-хостинге в отдельном пути /calendar/; локальный file:// не поддерживает Service Worker. Для разработки используйте source, Node.js 22, Python 3 и OpenSSL по необходимости.
+          Из source: node --test tests/release-package.test.mjs; node tools/package-release.mjs 0.5.4 /tmp/g-cal-new-stage (новый каталог). Для воспроизведения браузерных испытаний: npm install --no-save --package-lock=false playwright@1.51.1; npx playwright install --with-deps chromium webkit; создать локальный тестовый сертификат командой openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout /tmp/g-calendar-key.pem -out /tmp/g-calendar-cert.pem; затем node calendar-qa/visual.mjs ../baseline/0.5.3/calendar /tmp/g-cal-new-stage/calendar. Повторить все три прогона и стресс-тесты перед новым релизом. Для переноса на новый GitHub или другой хостинг импортировать source как новый репозиторий. Исторический регламент в source соответствует испытанному снимку, не заменяет актуальный G_REGISTRY.md. Установка зависимостей браузерных тестов потребует сети или заранее сохранённого кэша.
+          EOF
+          # Refuse unexpected secret-like contents (known synthetic marker in unit tests is a fixture).
+          python - "$ROOT" <<'PY'
+          import pathlib,re,sys
+          root=pathlib.Path(sys.argv[1])
+          pattern=re.compile(rb'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9_]{20,}|sk-proj-[A-Za-z0-9_-]{20,}')
+          for p in root.rglob('*'):
+              if p.is_file():
+                  b=p.read_bytes()
+                  if p.name=='release-package.test.mjs':
+                      b=b.replace(b'-----BEGIN PRIVATE KEY-----',b'FIXTURE')
+                  if pattern.search(b): raise SystemExit('Potential secret marker: '+str(p.relative_to(root)))
+          PY
+          cd "$ROOT"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: g-calendar-0.5.4-independent-recovery
+          path: /tmp/g-calendar-recovery/
+          include-hidden-files: true
+          if-no-files-found: error
