@@ -1,0 +1,60 @@
+name: Calendar isolated update diagnosis
+on:
+  push:
+    branches: [qa/g-calendar-pr5-update-diagnosis]
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Stage exact candidate
+        run: node tools/package-release.mjs 0.6.0 /tmp/g-cal-stage-1
+      - name: Prepare locked dependencies and immutable browser image
+        run: |
+          set -euo pipefail
+          npm ci --prefix calendar-qa --ignore-scripts --no-audit --no-fund --omit=optional --registry=https://registry.npmjs.org/
+          node -e 'for (const name of ["playwright", "playwright-core"]) if (require("./calendar-qa/node_modules/"+name+"/package.json").version!=="1.51.1") process.exit(1)'
+          image=mcr.microsoft.com/playwright@sha256:146d046a8d79a1b3a87596c4457b0b1c47f811bf4fc2cc1b99e873ae7f1cbbbd
+          docker pull --platform linux/amd64 "$image"
+          test "$(docker image inspect "$image" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = 'sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 linux amd64'
+          mkdir -p /tmp/g-calendar-before
+          git archive 16da4d8621550d4d14ad4f9c28a27955b50026d5 calendar | tar -x -C /tmp/g-calendar-before
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout /tmp/g-calendar-key.pem -out /tmp/g-calendar-cert.pem
+      - name: Compare original network none with isolated internal bridge
+        run: |
+          set -euo pipefail
+          docker network create --internal g-calendar-qa-internal
+          trap 'docker network rm g-calendar-qa-internal >/dev/null' EXIT
+          test "$(docker network inspect g-calendar-qa-internal --format '{{.Internal}}')" = true
+          mkdir -p qa-evidence
+          for network in none g-calendar-qa-internal; do
+            echo "DIAGNOSIS_NETWORK=$network"
+            set +e
+            docker run --rm --init --pull never --platform linux/amd64 \
+              --network "$network" --cap-drop ALL --security-opt no-new-privileges \
+              --user "$(id -u):$(id -g)" --shm-size=1g --workdir /work \
+              --env HOME=/tmp --env LANG=C.UTF-8 --env PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+              --mount "type=bind,src=$GITHUB_WORKSPACE/calendar-qa,dst=/work/calendar-qa,readonly" \
+              --mount "type=bind,src=$GITHUB_WORKSPACE/qa-evidence,dst=/work/qa-evidence" \
+              --mount type=bind,src=/tmp/g-calendar-before,dst=/tmp/g-calendar-before,readonly \
+              --mount type=bind,src=/tmp/g-cal-stage-1,dst=/tmp/g-cal-stage-1,readonly \
+              --mount type=bind,src=/tmp/g-calendar-key.pem,dst=/tmp/g-calendar-key.pem,readonly \
+              --mount type=bind,src=/tmp/g-calendar-cert.pem,dst=/tmp/g-calendar-cert.pem,readonly \
+              --entrypoint node sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 \
+              calendar-qa/update-diagnosis.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar
+            status=$?
+            set -e
+            echo "DIAGNOSIS_RESULT=$network:$status"
+            if [ "$network" = none ]; then none_status=$status; else bridge_status=$status; fi
+          done
+          test "$none_status" -ne 0
+          test "$bridge_status" -eq 0
