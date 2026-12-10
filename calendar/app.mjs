@@ -1,14 +1,34 @@
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.3";
-import {shiftDay} from "./core.mjs?v=0.5.3";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.3";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.3";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.3";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.3";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.4";
+import {shiftDay} from "./core.mjs?v=0.5.4";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.4";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.4";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.4";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.4";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
 const $=id=>document.getElementById(id), SIGNAL="g-calendar.storage.revision", VIEW_KEY="g-calendar.view.v1";
 let selected=localToday(),mode="month",events=[],blocked=true,editing=null,externalChange=false,store=null,snapshot=null,busy=false,pendingRefresh=false,onIdle=()=>{},channel=null,initialDraft=null,suppressClickUntil=0;
+const APPEARANCE_KEY="g-calendar.appearance.v1",appearanceMedia=matchMedia("(prefers-color-scheme: dark)");
+const appearanceDefault={theme:"dark",haptic:false};
+function readAppearance(raw){try{const v=JSON.parse(raw);return {theme:["dark","light","system"].includes(v?.theme)?v.theme:"dark",haptic:v?.haptic===true}}catch{return {...appearanceDefault}}}
+let appearance={...appearanceDefault};try{appearance=readAppearance(localStorage.getItem(APPEARANCE_KEY))}catch{}
+const hapticAvailable=typeof navigator.vibrate==="function";
+let lastHaptic=-Infinity;
+function applyAppearance(){
+ const theme=appearance.theme==="system"?(appearanceMedia.matches?"dark":"light"):appearance.theme;
+ document.documentElement.dataset.theme=theme;
+ document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#edf3fa":"#0a1424";
+ $("themeChoice").value=appearance.theme;$("hapticChoice").disabled=!hapticAvailable;$("hapticChoice").checked=hapticAvailable&&appearance.haptic;
+ $("hapticNote").textContent=hapticAvailable?"Короткий отклик при выборе и перелистывании. Зависит от устройства и системных настроек.":"Браузер не предоставляет вибрацию. Визуальный отклик работает.";
+}
+function saveAppearance(){try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(appearance))}catch{$("hapticNote").textContent="Настройки действуют в этой вкладке; сохранить их не удалось."}}
+$("themeChoice").addEventListener("change",()=>{const v=$("themeChoice").value;if(!["dark","light","system"].includes(v))return;appearance.theme=v;applyAppearance();saveAppearance()});
+$("hapticChoice").addEventListener("change",()=>{appearance.haptic=hapticAvailable&&$("hapticChoice").checked;applyAppearance();saveAppearance()});
+appearanceMedia.addEventListener("change",()=>{if(appearance.theme==="system")applyAppearance()});
+window.addEventListener("storage",e=>{if(e.key===APPEARANCE_KEY){appearance=readAppearance(e.newValue);applyAppearance()}else if(e.key===null){appearance={...appearanceDefault};applyAppearance()}});
+function pulse(e){if(!hapticAvailable||!appearance.haptic||!e?.isTrusted||document.visibilityState!=="visible"||performance.now()-lastHaptic<90)return;lastHaptic=performance.now();try{navigator.vibrate(8)}catch{}}
+applyAppearance();
 const formats=new Map();const format=(d,opts)=>{const key=JSON.stringify(opts);if(!formats.has(key))formats.set(key,new Intl.DateTimeFormat("ru-RU",{...opts,timeZone:"UTC"}));return formats.get(key).format(new Date(d+"T12:00:00Z"))};
 try{const view=readView(sessionStorage.getItem(VIEW_KEY),selected);selected=view.date;mode=view.mode}catch{}
 function weekTitle(days){const a=days[0],b=days.at(-1),months=["янв.","февр.","мар.","апр.","мая","июня","июля","авг.","сент.","окт.","нояб.","дек."],year=d=>d.slice(0,4)+"\u00a0г.",day=d=>String(Number(d.slice(8))),month=d=>months[Number(d.slice(5,7))-1],short=d=>day(d)+"\u00a0"+month(d);if(a===b)return short(a)+" "+year(a);if(a.slice(0,7)===b.slice(0,7))return day(a)+"–"+short(b)+" "+year(b);return a.slice(0,4)===b.slice(0,4)?short(a)+" —\u00a0"+short(b)+" "+year(b):short(a)+"\u00a0"+year(a)+" —\u00a0"+short(b)+"\u00a0"+year(b)}
@@ -32,7 +52,7 @@ async function operation(fn){if(busy||blocked)return;busy=true;controls();try{aw
 
 function select(d,focus=false){if(validDate(d)){selected=d;render();if(focus)$("grid").querySelector("[aria-pressed=true]")?.focus({preventScroll:true})}}
 function setMode(m){if(["day","week","month","year"].includes(m)){mode=m;render()}}
-function dayButton(d,inMonth=true,markers=new Map()){const items=markers.get(d),today=d===localToday(),weekend=d&&[0,6].includes(new Date(d+"T00:00:00Z").getUTCDay());const b=node("button","day"+(inMonth?"":" other")+(today?" current":"")+(weekend?" weekend":""),undefined);b.type="button";if(d)b.dataset.date=d;b.append(node("span","day-number",d?String(Number(d.slice(8))):"—"));b.disabled=!d;b.setAttribute("aria-label",d?format(d,{day:"numeric",month:"long",year:"numeric"})+(items?", "+summaryText(items.count):""):"Недоступная дата");b.setAttribute("aria-pressed",String(d===selected));if(today)b.setAttribute("aria-current","date");if(items){const dots=node("span","day-markers");dots.setAttribute("aria-hidden","true");for(const cat of items.categories.slice(0,3))dots.append(node("i","marker cat-"+cat));if(items.categories.length>3)dots.append(node("i","marker marker-more"));b.append(dots)}b.onclick=()=>select(d);return b}
+function dayButton(d,inMonth=true,markers=new Map()){const items=markers.get(d),today=d===localToday(),weekend=d&&[0,6].includes(new Date(d+"T00:00:00Z").getUTCDay());const b=node("button","day"+(inMonth?"":" other")+(today?" current":"")+(weekend?" weekend":""),undefined);b.type="button";if(d)b.dataset.date=d;b.append(node("span","day-number",d?String(Number(d.slice(8))):"—"));b.disabled=!d;b.setAttribute("aria-label",d?format(d,{day:"numeric",month:"long",year:"numeric"})+(items?", "+summaryText(items.count):""):"Недоступная дата");b.setAttribute("aria-pressed",String(d===selected));if(today)b.setAttribute("aria-current","date");if(items){const dots=node("span","day-markers");dots.setAttribute("aria-hidden","true");for(const cat of items.categories.slice(0,3))dots.append(node("i","marker cat-"+cat));if(items.categories.length>3)dots.append(node("i","marker marker-more"));b.append(dots)}b.onclick=e=>{if(d!==selected)pulse(e);select(d)};return b}
 function render(){
  resetCalendarGesture();stopPeriodMotion();
  rememberView();$("todayLabel").textContent=format(localToday(),{weekday:"long",day:"numeric",month:"long"});
@@ -47,7 +67,7 @@ function render(){
  }
  for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  const query=$("search").value,cat=$("filter").value,filtered=searchEvents(events,query,cat),dots=dayMarkers(filtered);const grid=$("grid");grid.replaceChildren();grid.className="grid"+(mode==="year"?" year":mode==="day"?" single":"");$("weekdays").hidden=!["week","month"].includes(mode);
- if(mode==="year"){const counts=new Map();for(const e of filtered)counts.set(e.date.slice(0,7),(counts.get(e.date.slice(0,7))??0)+1);for(let i=1;i<=12;i++){const d=y+"-"+String(i).padStart(2,"0")+"-01",b=node("button","mini",format(d,{month:"long"}));b.append(node("small","",summaryText(counts.get(d.slice(0,7))??0)));b.setAttribute("aria-pressed",String(i===m));if(y===Number(localToday().slice(0,4))&&i===Number(localToday().slice(5,7)))b.setAttribute("aria-current","date");b.onclick=()=>{selected=d;setMode("month")};grid.append(b)}}
+ if(mode==="year"){const counts=new Map();for(const e of filtered)counts.set(e.date.slice(0,7),(counts.get(e.date.slice(0,7))??0)+1);for(let i=1;i<=12;i++){const d=y+"-"+String(i).padStart(2,"0")+"-01",b=node("button","mini",format(d,{month:"long"}));b.append(node("small","",summaryText(counts.get(d.slice(0,7))??0)));b.setAttribute("aria-pressed",String(i===m));if(y===Number(localToday().slice(0,4))&&i===Number(localToday().slice(5,7)))b.setAttribute("aria-current","date");b.onclick=e=>{pulse(e);selected=d;setMode("month")};grid.append(b)}}
  else if(mode==="day"){grid.append(dayButton(selected,true,dots))}
  else if(mode==="week"){for(const d of weekGrid(selected))grid.append(dayButton(d,true,dots))}
  else{for(const d of monthGrid(y,m))grid.append(dayButton(d.valid?d.key:null,d.inMonth,dots))}
@@ -236,8 +256,8 @@ $("jump").onclick=openDateWheel;$("closeJump").onclick=()=>$("dateDialog").close
 $("dateDialog").addEventListener("close",clearWheelTimers);
 $("jumpForm").onsubmit=e=>{e.preventDefault();clearWheelTimers();for(const key of ["year","month","day"])changeWheel(key,readWheel(key));const d=$("jumpDate").value;if(!validDate(d)){$("jumpError").textContent="Выбери корректную дату";return}$("dateDialog").close();select(d)};
 $("grid").addEventListener("keydown",e=>{if(!e.target.matches(".day")||mode==="year")return;const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:mode==="day"?-1:-7,ArrowDown:mode==="day"?1:7}[e.key];if(delta===undefined)return;e.preventDefault();const d=shiftDay(e.target.dataset.date||selected,delta);if(d)select(d,true)});
-$("modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(b)setMode(b.dataset.mode)};$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
-$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);$("today").onclick=()=>select(localToday());$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;
+$("modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(b&&b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}};$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
+$("prev").onclick=e=>{if(move(-1))pulse(e)};$("next").onclick=e=>{if(move(1))pulse(e)};$("today").onclick=e=>{const d=localToday();if(d!==selected)pulse(e);select(d)};$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;
 $("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const e=validateEvent({id:editing??crypto.randomUUID(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value});if(editing&&!events.some(x=>x.id===editing))throw Error("Событие уже удалено");await persist(editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(e.date)}catch(e){$("error").textContent=e.message}})};
 $("editor").addEventListener("cancel",e=>{e.preventDefault();requestEditorClose()});
 $("remove").onclick=()=>{if(sheetClosing||busy||!editing||!confirm("Удалить событие?"))return;void operation(async()=>{try{await persist(events.filter(e=>e.id!==editing));closeSheetNow();render()}catch(e){$("error").textContent=e.message}})};
@@ -291,8 +311,8 @@ panel.addEventListener("pointermove",e=>{
 panel.addEventListener("pointerup",e=>{
  const g=calendarGesture;if(!g||g.id!==e.pointerId)return;
  const dx=e.clientX-g.x,dy=e.clientY-g.y,delta=g.axis==="horizontal"?swipeDirection(dx,dy):0,offset=g.offset,dragged=g.axis==="horizontal"||Math.max(Math.abs(dx),Math.abs(dy))>=12;
- resetCalendarGesture();if(g.ready&&!dragged&&!blocked&&!busy&&!sheet.open&&!$("dateDialog").open){suppressClickUntil=performance.now()+450;select(g.date);openEditor();return}if(dragged)suppressClickUntil=performance.now()+450;
- if(!delta||!move(delta))returnPeriod(offset);
+ resetCalendarGesture();if(g.ready&&!dragged&&!blocked&&!busy&&!sheet.open&&!$("dateDialog").open){suppressClickUntil=performance.now()+450;select(g.date);openEditor();pulse(e);return}if(dragged)suppressClickUntil=performance.now()+450;
+ if(!delta||!move(delta))returnPeriod(offset);else pulse(e);
 });
 for(const event of ["pointercancel","lostpointercapture"])panel.addEventListener(event,e=>{if(calendarGesture?.id===e.pointerId){const offset=calendarGesture.offset;resetCalendarGesture();returnPeriod(offset)}});
 panel.addEventListener("contextmenu",e=>{if(calendarGesture?.date&&e.target.closest("#grid"))e.preventDefault()});
