@@ -41,7 +41,7 @@ input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{
 @media(max-width:480px){#editor{max-width:100%;width:100%;min-width:0;max-height:calc(100dvh - max(12px,env(safe-area-inset-top)));padding:10px max(16px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));overflow-y:auto;overflow-x:hidden}#editor .sheet-handle{margin-bottom:6px}}
 @media(max-width:360px){.version-label{display:inline-block;font-size:9px;line-height:1}#editor{padding-inline:12px}#editor .category-chip{padding-inline:7px}}
 
-/* 0.5.3 — visual alignment: shared stroke icons, stable baselines, touch controls. */
+/* 0.5.4 — visual alignment: shared stroke icons, stable baselines, touch controls. */
 .control-icon{display:block;width:22px;height:22px;flex:none;pointer-events:none}
 .month>button,#add,#clearFilters,#editor #cancel,#dateDialog #closeJump{display:grid;place-items:center;padding:0;line-height:1;flex-shrink:0}
 #add .control-icon{width:26px;height:26px;stroke-width:2.2}
@@ -63,7 +63,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 
 @media(max-width:360px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}}
 
-/* 0.5.3 QA: preserve complete Russian filter labels on narrow screens. */
+/* 0.5.4 QA: preserve complete Russian filter labels on narrow screens. */
 .filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(178px,1fr)}
 .filters #filter{padding-inline-start:9px}
 .filters:has(#clearFilters:not([hidden])){grid-template-columns:minmax(0,1fr) 44px;gap:8px}
@@ -73,7 +73,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 @media(max-width:375px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr)}}
 .grid.year .mini small{text-transform:none}
 
-/* 0.5.3: localized backup picker and stable week labels */
+/* 0.5.4: localized backup picker and stable week labels */
 .data-panel .restore-label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}.data-panel .restore-button{width:100%;min-height:44px;text-align:center}.month h1{overflow-wrap:normal}
 
 /* Event editor sheet — isolated from the calendar and date picker. */
@@ -93,7 +93,7 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 @media(max-width:480px){#editor #sheetHandle{margin:-10px auto -3px}}
 @media(prefers-reduced-motion:reduce){#editor[open],#editor::backdrop{transition:none!important}}
 
-/* 0.5.3 — keep the native picker, but share one visible numeric baseline. */
+/* 0.5.4 — keep the native picker, but share one visible numeric baseline. */
 #editor #sheetHandle,#editor #sheetHandle:focus,#editor #sheetHandle:focus-visible,#editor #sheetHandle:active{border:0;outline:none;box-shadow:none;background:transparent;-webkit-tap-highlight-color:transparent}
 #editor #sheetHandle:focus-visible::before{background:#bdc9d8}
 #editor,#dateDialog{--field-height:46px;--field-value-line:20px}
@@ -148,3 +148,52 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 .period-gesture-hint{display:none;text-align:center;color:var(--muted);font-size:11px;margin:9px 0 0}
 @media(pointer:coarse){.period-gesture-hint{display:block}}
 @media(prefers-reduced-motion:reduce){#grid.period-dragging{transform:none}}
+
+/* G Luxury light palette: preserve geometry and every dark-theme rule. */
+.appearance-panel .feedback-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.appearance-panel #hapticChoice{width:24px;min-height:24px;flex:none;accent-color:var(--blue)}
+:root[data-theme=light]{color-scheme:light;--bg:#edf3fa;--panel:#f8fbff;--line:#c5d3e2;--blue:#245f91;--muted:#4a6078;--white:#14283f}
+:root[data-theme=light] body{background:radial-gradient(ellipse at 70% 0,#dceafb 0,transparent 55%),var(--bg)}
+:root[data-theme=light] button{background:#e5edf6}
+:root[data-theme=light] .brand-mark{background:linear-gradient(145deg,#e1edf9,#c8dff2);border-color:#a5c1dc;color:#245f91}
+:root[data-theme=light] .version-label{color:var(--muted)}
+:root[data-theme=light] .panel{background:linear-gradient(145deg,#fff,#edf4fc);box-shadow:0 12px 30px #24486b12}
+:root[data-theme=light] .primary{background:#b5dafa;color:#102c45}
+:root[data-theme=light] .period .jump,:root[data-theme=light] .day{background:transparent}
+:root[data-theme=light] .day.other{color:#60758d}
+:root[data-theme=light] .day.weekend:not([aria-pressed=true]):not(.other){color:#47627d}
+:root[data-theme=light] .day[aria-pressed=true]{background:linear-gradient(145deg,#c8e5fd,#98c9ef);color:#102c45;box-shadow:0 3px 14px #4282b51c}
+:root[data-theme=light] .mini[aria-pressed=true]{background:#c9e2f6}
+:root[data-theme=light] #modes{background:#dce7f3}
+:root[data-theme=light] #modes::before{background:linear-gradient(145deg,#f9fcff,#c6ddf2);box-shadow:0 2px 6px #31567c24}
+:root[data-theme=light] #modes button{background:transparent}
+:root[data-theme=light] .event{background:var(--panel)}
+:root[data-theme=light] .event-arrow{color:#526f8a}
+:root[data-theme=light] input,:root[data-theme=light] textarea,:root[data-theme=light] select{background-color:#fff}
+:root[data-theme=light] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23245f91' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+:root[data-theme=light] dialog,:root[data-theme=light] #editor,:root[data-theme=light] .editor-actions{background:#f8fbff}
+:root[data-theme=light] dialog::backdrop,:root[data-theme=light] #editor::backdrop{background:rgba(22,39,58,.48)}
+:root[data-theme=light] #editor #cancel,:root[data-theme=light] #dateDialog #closeJump{background:#e2edf8}
+:root[data-theme=light] #editor #cancel:focus-visible,:root[data-theme=light] #dateDialog #closeJump:focus-visible{background:#c5def3}
+:root[data-theme=light] #editor #sheetHandle::before{background:#8499ae}
+:root[data-theme=light] #editor #sheetHandle:focus-visible::before{background:#365c80}
+:root[data-theme=light] #editor .switch-row{background:#e8f0f8}
+:root[data-theme=light] #editor #allDay{background:#b3c2d2;border-color:#7890a9}
+:root[data-theme=light] #editor #allDay:checked{background:#3978a7;border-color:#3978a7}
+:root[data-theme=light] #editor .numeric-field,:root[data-theme=light] #dateDialog .numeric-field{background:#fff}
+:root[data-theme=light] #editor .numeric-field input,:root[data-theme=light] #dateDialog .numeric-field input{background:transparent}
+@media(pointer:fine){:root[data-theme=light] #editor .numeric-field:focus-within input,:root[data-theme=light] #dateDialog .numeric-field:focus-within input{background:#fff}}
+:root[data-theme=light] .cat-general{--event-color:#245f91}
+:root[data-theme=light] .cat-work{--event-color:#5148a2}
+:root[data-theme=light] .cat-personal{--event-color:#92501f}
+:root[data-theme=light] .cat-health{--event-color:#216b56}
+:root[data-theme=light] .cat-study{--event-color:#854875}
+:root[data-theme=light] .category-chip{background:#fff}
+:root[data-theme=light] .category-chip[aria-pressed=true]{background:#dceaf7}
+:root[data-theme=light] .slot{background:#dfedf8}
+:root[data-theme=light] .danger{background:transparent;color:#a52c3b}
+:root[data-theme=light] #status,:root[data-theme=light] #error,:root[data-theme=light] #jumpError{color:#a52c3b}
+:root[data-theme=light] .date-wheels{background:#e5edf6}
+:root[data-theme=light] .date-wheels::before{background:linear-gradient(90deg,transparent,rgba(36,95,145,.55),transparent) top/100% 1px no-repeat,linear-gradient(90deg,transparent,rgba(36,95,145,.55),transparent) bottom/100% 1px no-repeat,rgba(36,95,145,.055)}
+:root[data-theme=light] .date-wheels::after{background:linear-gradient(to bottom,rgba(229,237,246,.30) 0%,transparent 34%,transparent 66%,rgba(229,237,246,.30) 100%)}
+:root[data-theme=light] .wheel-item:not([data-current=true]){color:#526a83}

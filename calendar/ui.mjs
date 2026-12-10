@@ -1,4 +1,4 @@
-import {validDate,CATEGORIES} from "./core.mjs?v=0.5.3";
+import {validDate,CATEGORIES} from "./core.mjs?v=0.5.4";
 export function dayMarkers(events){const map=new Map();for(const e of events){if(!validDate(e.date)||!Object.hasOwn(CATEGORIES,e.category))continue;let v=map.get(e.date);if(!v){v={count:0,categories:[]};map.set(e.date,v)}v.count++;if(!v.categories.includes(e.category))v.categories.push(e.category)}return map}
 export function summaryText(n){const mod=n%100,k=n%10;return n+" "+(mod>=11&&mod<=14?"событий":k===1?"событие":k>=2&&k<=4?"события":"событий")}
 const MODES=["day","week","month","year"];
