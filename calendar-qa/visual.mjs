@@ -145,6 +145,8 @@ async function appearanceRegression(engine,name,width){
  const pearl=await p.evaluate(()=>{const s=getComputedStyle(document.documentElement),read=sel=>getComputedStyle(document.querySelector(sel));return {tokens:['--bg','--panel','--accent','--white'].map(k=>s.getPropertyValue(k).trim().toUpperCase()),body:read('body').color,panel:read('.panel').backgroundImage,primary:read('#add').backgroundImage,capsule:getComputedStyle(document.querySelector('#modes'),'::before').backgroundImage,search:read('#search').backgroundColor,day:read('.day[aria-pressed=true]').backgroundImage}});
  assert.deepEqual(pearl.tokens,['#EFF4F9','#FFFFFF','#A4C9E9','#152D45']);assert.equal(pearl.body,'rgb(21, 45, 69)');assert.equal(pearl.search,'rgb(255, 255, 255)');for(const image of [pearl.panel,pearl.primary,pearl.capsule,pearl.day])assert.match(image,/linear-gradient/);assert.match(pearl.primary,/164, 201, 233/);assert.match(pearl.day,/164, 201, 233/);
  console.log('PASS Arctic Pearl palette',name,width);
+ // Theme changes can animate box-shadow; wait for the intended computed style, not an arbitrary delay.
+ await p.waitForFunction(()=>['#prev','#next','#modes'].every(sel=>getComputedStyle(document.querySelector(sel),sel==='#modes'?'::before':null).boxShadow.includes('112, 136, 159')),{},{timeout:3000});
  const navContrast=await p.evaluate(()=>{
   const style=(sel,pseudo)=>getComputedStyle(document.querySelector(sel),pseudo);
   const lum=rgb=>{const c=rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
@@ -157,7 +159,7 @@ async function appearanceRegression(engine,name,width){
  });
  assert.match(navContrast.capsule,/231, 241, 250/);assert.match(navContrast.capsule,/191, 216, 237/);
  assert.equal(navContrast.prev,navContrast.next);assert.match(navContrast.prev,/197, 219, 238/);
- for(const shadow of navContrast.shadows)assert.match(shadow,/112, 136, 159/);
+ for(const shadow of navContrast.shadows){assert.match(shadow,/112, 136, 159/);assert.match(shadow,/49, 93, 128/);assert.match(shadow,/0px 3px 8px|0px 4px 9px/)}
  assert.ok(navContrast.edge>=3,JSON.stringify(navContrast));assert.ok(navContrast.label>=4.5,JSON.stringify(navContrast));assert.ok(navContrast.arrow>=3,JSON.stringify(navContrast));
  for(const [w,h] of navContrast.targets)assert.ok(w>=44&&h>=44);
  console.log('PASS light navigation contrast',name,width,JSON.stringify(navContrast));
