@@ -10,6 +10,7 @@ import re
 import subprocess
 import tempfile
 import zipfile
+from urllib.parse import urlencode
 
 REPO = "rabotattsbp-cpu/g-calendar"
 BRANCH = "qa/g-calendar-ci-result-reuse"
@@ -26,7 +27,9 @@ REVIEWED = {
 }
 CONTROL = (WORKFLOW, "tools/ci_result_reuse.py", "tests/test_ci_result_reuse.py")
 SELECTOR = "docs/qa/CI-REUSE-SOURCE.json"
-IMAGE = "node:22-bookworm-slim"
+IMAGE_DIGEST = "node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+IMAGE_ID = "sha256:7dfa97071740a6730106eca79b14d317ab14856f0f1e0ada9e911f50f1ddfaa9"
+MAX_SOURCES = 8
 ENV = ["PATH=/usr/local/bin:/usr/bin:/bin", "TZ=UTC", "LANG=C.UTF-8",
        "LC_ALL=C.UTF-8", "HOME=/tmp"]
 ARGS = ["node", "--test", "tests/extended-events.test.mjs"]
@@ -87,13 +90,14 @@ def reviewed(manifest):
             all(manifest[p].get("blob") == oid for p, oid in REVIEWED.items()))
 
 def environment():
-    # A tag is only a locator. The test runs by local immutable image ID.
-    call(["docker", "pull", "--platform", "linux/amd64", IMAGE], timeout=240)
-    image = json.loads(call(["docker", "image", "inspect", IMAGE]))[0]
+    # Pin the upstream digest AND verify the architecture-specific local image ID.
+    # Never substitute a mutable tag or a different image after pull failure.
+    call(["docker", "pull", "--platform", "linux/amd64", IMAGE_DIGEST], timeout=240)
+    image = json.loads(call(["docker", "image", "inspect", IMAGE_DIGEST]))[0]
     digests = sorted(d for d in image.get("RepoDigests", [])
                      if re.fullmatch(r"node@sha256:[a-f0-9]{64}", d))
     if (image.get("Architecture") != "amd64" or image.get("Os") != "linux" or
-        not digest_ok(image.get("Id")) or not digests):
+        image.get("Id") != IMAGE_ID or IMAGE_DIGEST not in digests):
         raise ValueError("Cannot establish immutable runtime image")
     cpu = pathlib.Path("/proc/cpuinfo").read_text().split("\n\n")[0]
     cpu_model = sorted(line.strip() for line in cpu.splitlines()
@@ -109,8 +113,8 @@ def environment():
             "command": ARGS, "env": ENV, "container_flags": CONTAINER}
 
 def valid_environment(e):
-    return (isinstance(e, dict) and digest_ok(e.get("image_id")) and
-            isinstance(e.get("image_digests"), list) and bool(e["image_digests"]) and
+    return (isinstance(e, dict) and e.get("image_id") == IMAGE_ID and
+            isinstance(e.get("image_digests"), list) and IMAGE_DIGEST in e["image_digests"] and
             all(isinstance(d, str) and re.fullmatch(r"node@sha256:[a-f0-9]{64}", d) for d in e["image_digests"]) and
             e.get("platform") == "linux/amd64" and e.get("architecture") == "x86_64" and
             isinstance(e.get("kernel"), str) and bool(e["kernel"]) and
@@ -158,7 +162,7 @@ def execute_test(commit, manifest, env):
         return parse_result(raw)
 
 def gh(path, raw=False):
-    data = call(["gh", "api", "--hostname", "github.com", "repos/" + REPO + "/" + path], timeout=60)
+    data = call(["gh", "api", "--hostname", "github.com", "repos/" + REPO + "/" + path], timeout=15)
     return data if raw else json.loads(data)
 
 def read_proof_zip(data, digest):
@@ -239,6 +243,12 @@ def source_decision(current, source_id):
         if run.get("id") != source_id or not sha_ok(run.get("head_sha")):
             raise ValueError("Wrong source run")
         source = run["head_sha"]
+        # Cheap prefilter: skip unrelated control revisions before artifact downloads.
+        if source == current["sha"] or run.get("status") != "completed" or run.get("conclusion") != "success":
+            raise ValueError("Source not eligible")
+        manifest = inputs(source)
+        if not reviewed(manifest) or manifest != current["inputs"]:
+            return {"mode": "fresh", "reason": "Source inputs differ"}
         jobs = gh(endpoint + "/jobs?filter=latest&per_page=100")
         artifacts = gh(endpoint + "/artifacts?per_page=100")
         matches = [a for a in artifacts["artifacts"] if a["name"] == FRESH_ARTIFACT]
@@ -248,18 +258,58 @@ def source_decision(current, source_id):
         if not positive(a.get("size_in_bytes")) or a["size_in_bytes"] > 128 * 1024:
             raise ValueError("Unexpected source artifact size")
         proof = read_proof_zip(gh("actions/artifacts/" + str(a["id"]) + "/zip", raw=True), a.get("digest"))
-        # Verify current and previous exact Git objects, not a caller-supplied manifest.
-        manifest = inputs(source)
+        # Source inputs came from exact Git objects, not a caller-supplied manifest.
         ancestor = subprocess.run(["git", "merge-base", "--is-ancestor", source, current["sha"]],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
         again = gh(endpoint)
-        if run != again:
-            raise ValueError("Source run changed during verification")
+        if run != again or artifacts != gh(endpoint + "/artifacts?per_page=100"):
+            raise ValueError("Source run or artifacts changed during verification")
         return decision(current, source, run, jobs, artifacts, proof, manifest,
                         ancestor, dt.datetime.now(dt.timezone.utc))
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError,
             AttributeError, IndexError, zipfile.BadZipFile):
         return {"mode": "fresh", "reason": "Source proof unavailable, invalid, or changed; fail closed"}
+
+def discover_sources(current, get=gh):
+    # Bounded discovery: only completed successful runs of this exact workflow and branch.
+    # A partial page is sufficient for finding a match, never a proof of absence.
+    query = urlencode({"branch": BRANCH, "event": "push", "status": "success", "per_page": MAX_SOURCES})
+    data = get("actions/workflows/ci-result-reuse.yml/runs?" + query)
+    runs = data["workflow_runs"]
+    if not isinstance(runs, list) or len(runs) > MAX_SOURCES:
+        raise ValueError("Invalid source pool")
+    ids = []
+    for r in runs:
+        if (isinstance(r, dict) and positive(r.get("id")) and r["id"] != current["run_id"] and
+            r.get("head_sha") != current["sha"] and r.get("head_branch") == BRANCH and
+            r.get("path") == WORKFLOW and r.get("status") == "completed" and
+            r.get("conclusion") == "success" and r.get("event") == "push" and
+            r.get("run_attempt") == 1 and r["id"] not in ids):
+            ids.append(r["id"])
+    return ids
+
+def choose_source(current, selector, discover=discover_sources, verify=source_decision):
+    # Never launch a new CI job to search for a suitable CPU. Use existing evidence only.
+    if selector == {"mode": "fresh"}:
+        return {"mode": "fresh", "reason": "Explicit fresh proof requested", "checked_sources": []}
+    if selector != {"mode": "auto"}:
+        return {"mode": "fresh", "reason": "Unknown selector; no reuse", "checked_sources": []}
+    try:
+        ids = discover(current)
+        if (not isinstance(ids, list) or len(ids) > MAX_SOURCES or
+            not all(positive(i) and i != current["run_id"] for i in ids) or
+            len(set(ids)) != len(ids)):
+            raise ValueError("Invalid pool identifiers")
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        return {"mode": "fresh", "reason": "Source pool unavailable; fail closed", "checked_sources": []}
+    checked = []
+    for i in ids:
+        result = verify(current, i)
+        checked.append({"run_id": i, "mode": result["mode"], "reason": result["reason"]})
+        if result["mode"] == "reused":
+            return {**result, "checked_sources": checked}
+    return {"mode": "fresh", "reason": "No existing proof matches all inputs and exact environment",
+            "checked_sources": checked}
 
 def main():
     commit = os.environ["GITHUB_SHA"]
@@ -279,14 +329,13 @@ def main():
     current = {"repository": REPO, "check": CHECK, "branch": branch, "sha": commit,
                "run_id": run_id, "attempt": attempt, "inputs": manifest,
                "input_digest": sha256(canonical(manifest)), "environment": env}
-    source_id = None
+    selector = {"mode": "auto"}
     if pathlib.Path(SELECTOR).is_file():
         try:
             selector = json.loads(read_blob(commit, SELECTOR)[1])
-            source_id = selector["source_run_id"]
         except (ValueError, KeyError, TypeError, subprocess.SubprocessError):
-            pass
-    choice = source_decision(current, source_id)
+            selector = None
+    choice = choose_source(current, selector)
     if choice["mode"] == "fresh":
         result = execute_test(commit, manifest, env)
         proof = {**current, **choice, "eligible": reviewed(manifest), "result": result}
@@ -297,7 +346,7 @@ def main():
     output.write_bytes(canonical(proof) + b"\n")
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         out.write("mode=" + proof["mode"] + "\n")
-    print(json.dumps({k: proof[k] for k in ("mode", "reason", "sha", "input_digest", "result")}, ensure_ascii=False))
+    print(json.dumps({k: proof[k] for k in ("mode", "reason", "sha", "input_digest", "result", "checked_sources")}, ensure_ascii=False))
     if proof["mode"] == "reused":
         print("REUSED evidence from SHA", proof["source_sha"], "run", proof["source_run"],
               "- NOT a new test execution and NOT release approval")

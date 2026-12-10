@@ -12,7 +12,7 @@ NOW=dt.datetime(2026,12,10,12,tzinfo=dt.timezone.utc)
 def fixture():
     files={p:{"blob":oid,"sha256":"1"*64} for p,oid in m.REVIEWED.items()}
     files.update({p:{"blob":"c"*40,"sha256":"2"*64} for p in m.CONTROL})
-    env={"image_id":"sha256:"+"d"*64,"image_digests":["node@sha256:"+"e"*64],
+    env={"image_id":m.IMAGE_ID,"image_digests":[m.IMAGE_DIGEST],
          "platform":"linux/amd64","kernel":"6.8.0","architecture":"x86_64",
          "cpu_profile":"f"*64,"docker_server":{k:"verified" for k in
          ("Version","ApiVersion","Os","Arch","KernelVersion")},
@@ -102,4 +102,46 @@ class ReuseTest(unittest.TestCase):
         with self.assertRaises(ValueError):m.read_proof_zip(data,"sha256:"+"0"*64)
         bad=z("../proof.json")
         with self.assertRaises(ValueError):m.read_proof_zip(bad,"sha256:"+m.sha256(bad))
+    def test_pinned_runtime_even_if_both_claim_same_other_image(self):
+        for k,v in (("image_id","sha256:"+"a"*64),("image_digests",["node@sha256:"+"a"*64])):
+            f=fixture()
+            for i in (0,5): f[i]["environment"][k]=v
+            self.deny(f)
+    def test_pool_selects_only_exact_environment_match(self):
+        current=fixture()[0]
+        calls=[]
+        def verify(c,i):
+            calls.append(i)
+            f=fixture()
+            if i==10: f[0]["environment"]["cpu_profile"]="a"*64
+            return m.decision(*f)
+        r=m.choose_source(current,{"mode":"auto"},lambda c:[10,11,12],verify)
+        self.assertEqual(r["mode"],"reused")
+        self.assertEqual(calls,[10,11])
+        self.assertEqual([x["mode"] for x in r["checked_sources"]],["fresh","reused"])
+    def test_pool_all_mismatches_one_fresh_decision(self):
+        calls=[]
+        def verify(c,i):
+            calls.append(i)
+            return {"mode":"fresh","reason":"Kernel mismatch"}
+        r=m.choose_source(fixture()[0],{"mode":"auto"},lambda c:[10,11,12],verify)
+        self.assertEqual(r["mode"],"fresh")
+        self.assertEqual(calls,[10,11,12])
+    def test_pool_invalid_or_explicit_fresh_never_checks(self):
+        def forbidden(*args): self.fail("Unexpected source verification")
+        for selector,ids in (({"mode":"auto"},[11,11]),({"mode":"auto"},list(range(100,109))),({"mode":"auto"},[22]),({"mode":"auto"},[True]),({"mode":"fresh"},[11]),({"source_run_id":11},[11])):
+            r=m.choose_source(fixture()[0],selector,lambda c:ids,forbidden)
+            self.assertEqual(r["mode"],"fresh")
+        def broken(c): raise OSError("network")
+        self.assertEqual(m.choose_source(fixture()[0],{"mode":"auto"},broken,forbidden)["mode"],"fresh")
+    def test_discovery_only_reviewed_workflow_candidates_bounded(self):
+        good=fixture()[2]
+        current=fixture()[0]
+        def fetch(path):
+            self.assertIn("per_page=8",path)
+            self.assertIn("status=success",path)
+            return {"workflow_runs":[good,{**good,"id":12,"run_attempt":2},{**good,"id":13,"path":"other"},{**good,"id":22},{**good,"id":14,"head_sha":DST},good]}
+        self.assertEqual(m.discover_sources(current,fetch),[11])
+        with self.assertRaises(ValueError):
+            m.discover_sources(current,lambda p:{"workflow_runs":[good]*9})
 if __name__=="__main__":unittest.main()
