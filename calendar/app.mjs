@@ -60,12 +60,8 @@ function render(){
  $("month").textContent=mode==="year"?String(y):mode==="day"?format(selected,{day:"numeric",month:"long"}):mode==="week"?weekTitle(week):format(selected,{month:"long",year:"numeric"});
  const prevLabel={day:"Предыдущий день",week:"Предыдущая неделя",month:"Предыдущий месяц",year:"Предыдущий год"},nextLabel={day:"Следующий день",week:"Следующая неделя",month:"Следующий месяц",year:"Следующий год"};$("prev").setAttribute("aria-label",prevLabel[mode]);$("next").setAttribute("aria-label",nextLabel[mode]);$("month").textContent=$("month").textContent.replace(/^./u,c=>c.toLocaleUpperCase("ru-RU"));
  $("prev").disabled=!moveDate(selected,mode,-1);$("next").disabled=!moveDate(selected,mode,1);$("selected").textContent=format(selected,{weekday:"long",day:"numeric",month:"long"});
- const modes=$("modes"),modeIndex=["day","week","month","year"].indexOf(mode),previous=modes.dataset.selectedIndex;
- if(previous!==String(modeIndex)){
-  if(previous!==undefined){modes.dataset.motion=modeIndex>Number(previous)?"forward":"backward"}
-  modes.style.setProperty("--mode-index",String(modeIndex));modes.style.setProperty("--mode-rest",String(3-modeIndex));modes.dataset.selectedIndex=String(modeIndex);
- }
- for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+ syncModeCapsule(modePreview?.target??mode);
+ for(const b of $("modes").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
  const query=$("search").value,cat=$("filter").value,filtered=searchEvents(events,query,cat),dates=mode==="month"?monthGrid(y,m).filter(d=>d.valid).map(d=>d.key):mode==="week"?week:mode==="day"?[selected]:[],dots=dayMarkers(filtered,dates);const grid=$("grid");grid.replaceChildren();grid.className="grid"+(mode==="year"?" year":mode==="day"?" single":"");$("weekdays").hidden=!["week","month"].includes(mode);
  if(mode==="year"){const counts=monthEventCounts(filtered,y);for(let i=1;i<=12;i++){const d=y+"-"+String(i).padStart(2,"0")+"-01",b=node("button","mini",format(d,{month:"long"}));b.append(node("small","",summaryText(counts.get(d.slice(0,7))??0)));b.setAttribute("aria-pressed",String(i===m));if(y===Number(localToday().slice(0,4))&&i===Number(localToday().slice(5,7)))b.setAttribute("aria-current","date");b.onclick=e=>{pulse(e);selected=d;setMode("month")};grid.append(b)}}
  else if(mode==="day"){grid.append(dayButton(selected,true,dots))}
@@ -261,7 +257,46 @@ $("jump").onclick=openDateWheel;$("closeJump").onclick=()=>$("dateDialog").close
 $("dateDialog").addEventListener("close",clearWheelTimers);
 $("jumpForm").onsubmit=e=>{e.preventDefault();clearWheelTimers();for(const key of ["year","month","day"])changeWheel(key,readWheel(key));const d=$("jumpDate").value;if(!validDate(d)){$("jumpError").textContent="Выбери корректную дату";return}$("dateDialog").close();select(d)};
 $("grid").addEventListener("keydown",e=>{if(!e.target.matches(".day")||mode==="year")return;const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:mode==="day"?-1:-7,ArrowDown:mode==="day"?1:7}[e.key];if(delta===undefined)return;e.preventDefault();const d=shiftDay(e.target.dataset.date||selected,delta);if(d)select(d,true)});
-$("modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(b&&b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}};$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
+// Single liquid indicator previews a touch immediately; only a completed tap commits the mode.
+const modeNav=$("modes"),modeNames=["day","week","month","year"];
+let modePreview=null,modeIgnoreClickUntil=0;
+function syncModeCapsule(target){
+ const index=modeNames.indexOf(target),previous=modeNav.dataset.selectedIndex;
+ if(index<0||previous===String(index))return;
+ if(previous!==undefined)modeNav.dataset.motion=index>Number(previous)?"forward":"backward";
+ modeNav.style.setProperty("--mode-index",String(index));modeNav.style.setProperty("--mode-rest",String(3-index));modeNav.dataset.selectedIndex=String(index);
+}
+function cancelModePreview(){
+ if(!modePreview)return;modePreview=null;syncModeCapsule(mode);
+}
+modeNav.addEventListener("pointerdown",e=>{
+ const b=e.target.closest("button[data-mode]");
+ if(!b||!e.isPrimary||e.button!==0)return;
+ modeIgnoreClickUntil=0;
+ cancelModePreview();
+ if(b.dataset.mode===mode)return;
+ modePreview={id:e.pointerId,target:b.dataset.mode,x:e.clientX,y:e.clientY};
+ syncModeCapsule(modePreview.target);
+});
+window.addEventListener("pointermove",e=>{
+ const g=modePreview;if(!g||e.pointerId!==g.id)return;
+ if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>12){modeIgnoreClickUntil=performance.now()+500;cancelModePreview()}
+},{passive:true});
+window.addEventListener("pointerup",e=>{
+ const g=modePreview;if(!g||e.pointerId!==g.id)return;
+ const b=document.elementFromPoint(e.clientX,e.clientY)?.closest("button[data-mode]");
+ modePreview=null;
+ if(b?.dataset.mode===g.target&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<=12){modeIgnoreClickUntil=performance.now()+500;pulse(e);setMode(g.target)}
+ else{modeIgnoreClickUntil=performance.now()+500;syncModeCapsule(mode)}
+});
+window.addEventListener("pointercancel",e=>{if(modePreview?.id===e.pointerId){modeIgnoreClickUntil=performance.now()+500;cancelModePreview()}});
+window.addEventListener("blur",cancelModePreview);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")cancelModePreview()});
+modeNav.onclick=e=>{
+ const b=e.target.closest("button[data-mode]");if(!b)return;
+ if(e.detail!==0&&performance.now()<modeIgnoreClickUntil){e.preventDefault();return}
+ cancelModePreview();if(b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}
+};$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
 $("prev").onclick=e=>{if(move(-1))pulse(e)};$("next").onclick=e=>{if(move(1))pulse(e)};$("today").onclick=e=>{const d=localToday();if(d!==selected)pulse(e);select(d)};$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;
 $("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const e=validateEvent({id:editing??crypto.randomUUID(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value,endDate:$("endDate").value||$("date").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});const original=editing?events.find(x=>x.id===editing):null;if(editing&&!original)throw Error("Событие уже удалено");if(original?.repeat&&!confirm("Изменить всю серию событий?"))return;const target=editing&&occursOn(e,selected)?selected:e.date;await persist(editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(target)}catch(e){$("eventOptions").open=true;$("error").textContent=e.message}})};
 $("editor").addEventListener("cancel",e=>{e.preventDefault();requestEditorClose()});
