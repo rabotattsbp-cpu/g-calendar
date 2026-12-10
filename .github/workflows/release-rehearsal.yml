@@ -1,8 +1,9 @@
-name: Calendar 0.6.0 release rehearsal
+name: Calendar 0.6.0 contrast candidate rehearsal
 on:
   push:
     branches:
       - qa/g-calendar-0.6.0-release
+      - qa/g-calendar-0.6.0-contrast
 permissions:
   contents: read
 jobs:
