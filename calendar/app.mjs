@@ -18,7 +18,7 @@ let lastHaptic=-Infinity;
 function applyAppearance(){
  const theme=appearance.theme==="system"?(appearanceMedia.matches?"dark":"light"):appearance.theme;
  document.documentElement.dataset.theme=theme;
- document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#edf3fa":"#0a1424";
+ document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#EFF4F9":"#0a1424";
  $("themeChoice").value=appearance.theme;$("hapticChoice").disabled=!hapticAvailable;$("hapticChoice").checked=hapticAvailable&&appearance.haptic;
  $("hapticNote").textContent=hapticAvailable?"Короткий отклик при выборе и перелистывании. Зависит от устройства и системных настроек.":"Браузер не предоставляет вибрацию. Визуальный отклик работает.";
 }
