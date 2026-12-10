@@ -1,5 +1,14 @@
 import {validDate,CATEGORIES,occursOn} from "./core.mjs?v=0.6.0";
-export function dayMarkers(events,dates=events.map(e=>e.date)){const map=new Map();for(const d of new Set(dates)){if(!validDate(d))continue;for(const e of events){if(!Object.hasOwn(CATEGORIES,e.category)||!occursOn(e,d))continue;let v=map.get(d);if(!v){v={count:0,categories:[]};map.set(d,v)}v.count++;if(!v.categories.includes(e.category))v.categories.push(e.category)}}return map}
+export function dayMarkers(events,dates=events.map(e=>e.date)){
+ const map=new Map(),visible=[...new Set(dates)].filter(validDate).sort(),keys=new Set(visible);
+ const add=(e,d)=>{let v=map.get(d);if(!v){v={count:0,categories:[]};map.set(d,v)}v.count++;if(!v.categories.includes(e.category))v.categories.push(e.category)};
+ if(!visible.length)return map;
+ for(const e of events){if(!Object.hasOwn(CATEGORIES,e.category)||!validDate(e.date))continue;
+  if(!e.repeat&&!e.endDate){if(keys.has(e.date))add(e,e.date);continue}
+  if(e.date>visible.at(-1)||(e.repeatUntil??(!e.repeat?e.endDate:null)??"9999-12-31")<visible[0])continue;
+  for(const d of visible)if(occursOn(e,d))add(e,d);
+ }return map;
+}
 export function summaryText(n){const mod=n%100,k=n%10;return n+" "+(mod>=11&&mod<=14?"событий":k===1?"событие":k>=2&&k<=4?"события":"событий")}
 const MODES=["day","week","month","year"];
 export function readView(raw,today){try{const v=JSON.parse(raw);if(v?.schema===1&&validDate(v.date)&&MODES.includes(v.mode))return {date:v.date,mode:v.mode}}catch{}return {date:today,mode:"month"}}
