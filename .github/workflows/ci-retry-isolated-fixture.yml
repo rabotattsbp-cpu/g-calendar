@@ -1,0 +1,73 @@
+name: Isolated CI retry contract
+on:
+  push:
+    branches:
+      - qa/g-calendar-ci-retry-isolated-12e9f9da
+permissions:
+  contents: read
+jobs:
+  unit:
+    name: Independent unit fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: test "$GITHUB_RUN_ATTEMPT" = 1
+  package:
+    name: Independent package fixture
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - run: |
+          set -euo pipefail
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          mkdir -p /tmp/retry-fixture
+          printf '%s\n' "$GITHUB_SHA" > /tmp/retry-fixture/candidate
+          printf '%s\n' "$GITHUB_SHA" > /tmp/retry-provenance
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-0.6.0-staged-candidate
+          path: /tmp/retry-fixture/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-candidate-provenance
+          path: /tmp/retry-provenance
+          if-no-files-found: error
+  release:
+    name: Dependent release fixture
+    needs: [unit, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: calendar-0.6.0-staged-candidate
+          path: /tmp/retry-fixture
+      - uses: actions/download-artifact@v4
+        with:
+          name: calendar-candidate-provenance
+          path: /tmp/retry-provenance-dir
+      - name: Confirm exact SHA and simulate first-attempt failure
+        run: |
+          set -euo pipefail
+          test "$(cat /tmp/retry-fixture/candidate)" = "$GITHUB_SHA"
+          test "$(cat /tmp/retry-provenance-dir/retry-provenance)" = "$GITHUB_SHA"
+          mkdir -p /tmp/retry-evidence
+          printf 'fixture only; attempt=%s sha=%s\n' "$GITHUB_RUN_ATTEMPT" "$GITHUB_SHA" > /tmp/retry-evidence/result.txt
+          if [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then
+            echo 'Intentional isolated retry contract failure; not an application defect or infrastructure incident'
+            exit 1
+          fi
+          test "$GITHUB_RUN_ATTEMPT" = 2
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: calendar-0.6.0-approved-package
+          path: /tmp/retry-fixture/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ github.run_attempt == 1 && 'calendar-0.6.0-rehearsal-evidence' || format('calendar-0.6.0-rehearsal-evidence-attempt-{0}', github.run_attempt) }}
+          path: /tmp/retry-evidence/
+          if-no-files-found: error
