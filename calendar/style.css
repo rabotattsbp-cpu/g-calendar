@@ -41,7 +41,7 @@ input[type=date]::-webkit-datetime-edit,input[type=time]::-webkit-datetime-edit{
 @media(max-width:480px){#editor{max-width:100%;width:100%;min-width:0;max-height:calc(100dvh - max(12px,env(safe-area-inset-top)));padding:10px max(16px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-right));overflow-y:auto;overflow-x:hidden}#editor .sheet-handle{margin-bottom:6px}}
 @media(max-width:360px){.version-label{display:inline-block;font-size:9px;line-height:1}#editor{padding-inline:12px}#editor .category-chip{padding-inline:7px}}
 
-/* 0.5.4 — visual alignment: shared stroke icons, stable baselines, touch controls. */
+/* 0.6.0 — visual alignment: shared stroke icons, stable baselines, touch controls. */
 .control-icon{display:block;width:22px;height:22px;flex:none;pointer-events:none}
 .month>button,#add,#clearFilters,#editor #cancel,#dateDialog #closeJump{display:grid;place-items:center;padding:0;line-height:1;flex-shrink:0}
 #add .control-icon{width:26px;height:26px;stroke-width:2.2}
@@ -63,7 +63,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 
 @media(max-width:360px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(0,1.12fr)}}
 
-/* 0.5.4 QA: preserve complete Russian filter labels on narrow screens. */
+/* 0.6.0 QA: preserve complete Russian filter labels on narrow screens. */
 .filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr) minmax(178px,1fr)}
 .filters #filter{padding-inline-start:9px}
 .filters:has(#clearFilters:not([hidden])){grid-template-columns:minmax(0,1fr) 44px;gap:8px}
@@ -73,7 +73,7 @@ select{appearance:none;-webkit-appearance:none;background-image:url("data:image/
 @media(max-width:375px){.filters:not(:has(#clearFilters:not([hidden]))){grid-template-columns:minmax(0,1fr)}}
 .grid.year .mini small{text-transform:none}
 
-/* 0.5.4: localized backup picker and stable week labels */
+/* 0.6.0: localized backup picker and stable week labels */
 .data-panel .restore-label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}.data-panel .restore-button{width:100%;min-height:44px;text-align:center}.month h1{overflow-wrap:normal}
 
 /* Event editor sheet — isolated from the calendar and date picker. */
@@ -93,7 +93,7 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 @media(max-width:480px){#editor #sheetHandle{margin:-10px auto -3px}}
 @media(prefers-reduced-motion:reduce){#editor[open],#editor::backdrop{transition:none!important}}
 
-/* 0.5.4 — keep the native picker, but share one visible numeric baseline. */
+/* 0.6.0 — keep the native picker, but share one visible numeric baseline. */
 #editor #sheetHandle,#editor #sheetHandle:focus,#editor #sheetHandle:focus-visible,#editor #sheetHandle:active{border:0;outline:none;box-shadow:none;background:transparent;-webkit-tap-highlight-color:transparent}
 #editor #sheetHandle:focus-visible::before{background:#bdc9d8}
 #editor,#dateDialog{--field-height:46px;--field-value-line:20px}
@@ -152,26 +152,26 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 /* G Luxury light palette: preserve geometry and every dark-theme rule. */
 .appearance-panel .feedback-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
 .appearance-panel #hapticChoice{width:24px;min-height:24px;flex:none;accent-color:var(--blue)}
-:root[data-theme=light]{color-scheme:light;--bg:#edf3fa;--panel:#f8fbff;--line:#c5d3e2;--blue:#245f91;--muted:#4a6078;--white:#14283f}
-:root[data-theme=light] body{background:radial-gradient(ellipse at 70% 0,#dceafb 0,transparent 55%),var(--bg)}
+:root[data-theme=light]{color-scheme:light;--bg:#EFF4F9;--panel:#FFFFFF;--accent:#A4C9E9;--white:#152D45;--line:#D4E1EC;--blue:#285E89;--muted:#53677D;--pearl-top:#F5FAFF;--pearl-bottom:#D9EAF8;--pearl-shadow:0 3px 8px #315D8014,inset 0 1px 0 #FFFFFFC9;--pearl-gradient:linear-gradient(145deg,#F5FAFF,#A4C9E9);--pearl-surface:linear-gradient(150deg,#FFFFFF,#F2F7FC)}
+:root[data-theme=light] body{background:radial-gradient(ellipse at 75% 4%,#DDEAF6 0,transparent 55%),linear-gradient(160deg,#EFF4F9,#E6F0F8)}
 :root[data-theme=light] button{background:#e5edf6}
-:root[data-theme=light] .brand-mark{background:linear-gradient(145deg,#e1edf9,#c8dff2);border-color:#a5c1dc;color:#245f91}
+:root[data-theme=light] .brand-mark{background:var(--pearl-gradient);border-color:#A4C9E9;color:var(--blue);box-shadow:var(--pearl-shadow)}
 :root[data-theme=light] .version-label{color:var(--muted)}
-:root[data-theme=light] .panel{background:linear-gradient(145deg,#fff,#edf4fc);box-shadow:0 12px 30px #24486b12}
-:root[data-theme=light] .primary{background:#b5dafa;color:#102c45}
+:root[data-theme=light] .panel{background:var(--pearl-surface);border-color:#FFFFFF;box-shadow:0 12px 22px #315D8019,inset 0 1px 0 #FFFFFF}
+:root[data-theme=light] .primary{background:var(--pearl-gradient);color:var(--white);box-shadow:inset 0 0 0 1px #A4C9E9,var(--pearl-shadow)}
 :root[data-theme=light] .period .jump,:root[data-theme=light] .day{background:transparent}
 :root[data-theme=light] .day.other{color:#60758d}
 :root[data-theme=light] .day.weekend:not([aria-pressed=true]):not(.other){color:#47627d}
-:root[data-theme=light] .day[aria-pressed=true]{background:linear-gradient(145deg,#c8e5fd,#98c9ef);color:#102c45;box-shadow:0 3px 14px #4282b51c}
+:root[data-theme=light] .day[aria-pressed=true]{background:var(--pearl-gradient);color:var(--white);border-color:#A4C9E9;box-shadow:0 3px 9px #315D801F,inset 0 1px 0 #FFFFFFB3}
 :root[data-theme=light] .mini[aria-pressed=true]{background:#c9e2f6}
-:root[data-theme=light] #modes{background:#dce7f3}
-:root[data-theme=light] #modes::before{background:linear-gradient(145deg,#f9fcff,#c6ddf2);box-shadow:0 2px 6px #31567c24}
+:root[data-theme=light] #modes{background:linear-gradient(150deg,#F2F7FC,#E5EFF7);border-color:#D4E1EC;box-shadow:var(--pearl-shadow)}
+:root[data-theme=light] #modes::before{background:linear-gradient(145deg,#FFFFFF,#C5DFF3);box-shadow:0 3px 7px #315D801F,inset 0 0 0 1px #D0E3F3}
 :root[data-theme=light] #modes button{background:transparent}
 :root[data-theme=light] .event{background:var(--panel)}
 :root[data-theme=light] .event-arrow{color:#526f8a}
 :root[data-theme=light] input,:root[data-theme=light] textarea,:root[data-theme=light] select{background-color:#fff}
 :root[data-theme=light] select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23245f91' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
-:root[data-theme=light] dialog,:root[data-theme=light] #editor,:root[data-theme=light] .editor-actions{background:#f8fbff}
+:root[data-theme=light] dialog,:root[data-theme=light] #editor,:root[data-theme=light] .editor-actions{background:var(--panel)}
 :root[data-theme=light] dialog::backdrop,:root[data-theme=light] #editor::backdrop{background:rgba(22,39,58,.48)}
 :root[data-theme=light] #editor #cancel,:root[data-theme=light] #dateDialog #closeJump{background:#e2edf8}
 :root[data-theme=light] #editor #cancel:focus-visible,:root[data-theme=light] #dateDialog #closeJump:focus-visible{background:#c5def3}
@@ -193,7 +193,58 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 :root[data-theme=light] .slot{background:#dfedf8}
 :root[data-theme=light] .danger{background:transparent;color:#a52c3b}
 :root[data-theme=light] #status,:root[data-theme=light] #error,:root[data-theme=light] #jumpError{color:#a52c3b}
-:root[data-theme=light] .date-wheels{background:#e5edf6}
+:root[data-theme=light] .date-wheels{background:#EAF2F9}
 :root[data-theme=light] .date-wheels::before{background:linear-gradient(90deg,transparent,rgba(36,95,145,.55),transparent) top/100% 1px no-repeat,linear-gradient(90deg,transparent,rgba(36,95,145,.55),transparent) bottom/100% 1px no-repeat,rgba(36,95,145,.055)}
-:root[data-theme=light] .date-wheels::after{background:linear-gradient(to bottom,rgba(229,237,246,.30) 0%,transparent 34%,transparent 66%,rgba(229,237,246,.30) 100%)}
+:root[data-theme=light] .date-wheels::after{background:linear-gradient(to bottom,rgba(234,242,249,.30) 0%,transparent 34%,transparent 66%,rgba(234,242,249,.30) 100%)}
 :root[data-theme=light] .wheel-item:not([data-current=true]){color:#526a83}
+
+/* Event series settings use existing G Luxury tokens in both themes. */
+.event-options{margin:10px 0;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.event-options summary{min-height:44px;display:flex;align-items:center;color:var(--blue);font-size:14px;font-weight:600;cursor:pointer;list-style:none}
+.event-options summary::-webkit-details-marker{display:none}
+.event-options summary::after{content:"";width:8px;height:8px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);margin-left:auto;margin-right:5px}
+.event-options[open] summary::after{transform:rotate(225deg)}
+.event-options p{font-size:12px;line-height:1.45}
+.event-options #repeatHint:empty{display:none}
+.event-options #seriesNotice{color:var(--blue)}
+.event .event-series{color:var(--muted);font-size:11px}
+
+/* G Luxury refinement: one moving surface, no native or synthetic second pressed tile. */
+#modes,#modes button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+#modes button,#modes button:active:not(:disabled),#modes button[aria-pressed=true]:active:not(:disabled){background:transparent!important;filter:none!important;box-shadow:none!important}
+#modes button:focus:not(:focus-visible){outline:none}
+@media(prefers-reduced-motion:no-preference){
+ #modes[data-motion=forward]::before{transition:left 340ms cubic-bezier(.30,.12,.30,1),right 340ms cubic-bezier(.16,.78,.26,1)}
+ #modes[data-motion=backward]::before{transition:left 340ms cubic-bezier(.16,.78,.26,1),right 340ms cubic-bezier(.30,.12,.30,1)}
+}
+#editor .switch-row,:root[data-theme=light] #editor .switch-row{background:transparent;border:0;border-radius:0;padding:4px 0;box-shadow:none;min-height:44px}
+#editor .category-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%}
+#editor .category-chip{min-width:0;width:100%;max-width:none;padding:5px 1px;font-size:clamp(10px,2.85vw,12px);white-space:nowrap;line-height:1.2;border:1px solid transparent;background:#1a2c43;box-shadow:none;-webkit-tap-highlight-color:transparent;transition:none}
+#editor .category-chip[aria-pressed=true]{border-color:var(--event-color);background:#263b53}
+:root[data-theme=light] #editor .category-chip{background:#EAF2F9}
+:root[data-theme=light] #editor .category-chip[aria-pressed=true]{background:#DCEBF7;border-color:var(--event-color)}
+@media(max-width:350px){#editor .category-choices{gap:3px}#editor .category-chip{font-size:10px;padding-inline:0}}
+
+/* Immediate selection outline, without an invisible first frame. Only background may ease. */
+@media(prefers-reduced-motion:no-preference){#editor .category-chip{transition:background-color 120ms ease-out}}
+/* Keep the visible handle at the same center; four extra CSS px provide touch target margin. */
+#editor #sheetHandle{height:48px;min-height:48px;margin:-12px auto -2px}
+@media(max-width:480px){#editor #sheetHandle{margin:-12px auto -5px}}
+
+/* Arctic Pearl — approved light theme, applied across all surfaces. Dark theme and layout unchanged. */
+:root[data-theme=light] #today,:root[data-theme=light] .month>button,:root[data-theme=light] .header-actions button{background:linear-gradient(145deg,var(--pearl-top),var(--pearl-bottom));box-shadow:var(--pearl-shadow)}
+:root[data-theme=light] #today{box-shadow:inset 0 0 0 1px #D4E1EC,var(--pearl-shadow)}
+:root[data-theme=light] .mini{background:var(--pearl-surface);box-shadow:var(--pearl-shadow)}
+:root[data-theme=light] .mini[aria-pressed=true]{background:var(--pearl-gradient);color:var(--white)}
+:root[data-theme=light] .filters input,:root[data-theme=light] .filters select{background-color:var(--panel);box-shadow:var(--pearl-shadow)}
+:root[data-theme=light] .data-panel,:root[data-theme=light] #update{background:var(--pearl-surface);border-color:var(--line)}
+:root[data-theme=light] .event{background:var(--pearl-surface);box-shadow:var(--pearl-shadow)}
+:root[data-theme=light] .event-options{background:#F2F7FC}
+:root[data-theme=light] #editor #cancel,:root[data-theme=light] #dateDialog #closeJump{background:#EAF2F9}
+:root[data-theme=light] #editor #allDay:checked{background:#A4C9E9;border-color:#789FBE}
+:root[data-theme=light] .timeline-scroll{background:#F8FBFE}
+:root[data-theme=light] .slot{background:#E2EFF9}
+:root[data-theme=light] .eyebrow{color:var(--blue)}
+:root[data-theme=light] .day.other{color:#697E94}
+:root[data-theme=light] .day.weekend:not([aria-pressed=true]):not(.other){color:#53677D}
+:root[data-theme=light] .legend-event{background:var(--accent)}

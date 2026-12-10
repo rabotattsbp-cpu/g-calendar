@@ -60,6 +60,35 @@ async function testLiquidCapsule(p,name,width,reduced=false){
  await waitModeCapsule(p);const final=await modeCapsuleState(p);assert.equal(final.pressed,1);assert.ok(Math.abs(final.width-final.expectedWidth)<1.5,JSON.stringify(final));assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'month');
  if(reduced)assert.match(final.duration,/^0s/);console.log('PASS liquid capsule',name,width,reduced?'reduced motion':'stretch, reverse, long jump, rapid retarget, aligned final state');
 }
+async function testImmediateCapsule(p,name,width){
+ await p.locator('[data-mode=month]').click();await waitModeCapsule(p);
+ const before=await modeCapsuleState(p),target=p.locator('[data-mode=week]'),b=await target.boundingBox();
+ await p.mouse.move(b.x+b.width/2,b.y+b.height/2);await p.mouse.down();
+ assert.equal(await p.locator('#modes').getAttribute('data-selected-index'),'1','preview begins before pointerup');
+ assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'month','calendar mode commits on release');
+ const style=await target.evaluate(el=>{const s=getComputedStyle(el);return {background:s.backgroundColor,filter:s.filter,shadow:s.boxShadow,tap:s.webkitTapHighlightColor}});
+ assert.deepEqual(style,{background:'rgba(0, 0, 0, 0)',filter:'none',shadow:'none',tap:'rgba(0, 0, 0, 0)'});
+ await p.waitForFunction(left=>Math.abs(parseFloat(getComputedStyle(document.querySelector('#modes'),'::before').left)-left)>2,before.left,{timeout:1000});
+ await capture(p,name+'-'+width+'-'+await p.locator('html').getAttribute('data-theme')+'-capsule-held');
+ await p.mouse.up();assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'week');await waitModeCapsule(p);
+ const month=p.locator('[data-mode=month]'),m=await month.boundingBox();await p.mouse.move(m.x+m.width/2,m.y+m.height/2);await p.mouse.down();assert.equal(await p.locator('#modes').getAttribute('data-selected-index'),'2');await p.mouse.move(m.x+m.width/2,m.y+m.height+30);await p.mouse.up();await waitModeCapsule(p);assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'week');
+ // Synthetic touch cancellation exercises the actual pointer handler; no hardware claim.
+ await month.dispatchEvent('pointerdown',{pointerId:72,pointerType:'touch',isPrimary:true,button:0,clientX:m.x+m.width/2,clientY:m.y+m.height/2,bubbles:true});assert.equal(await p.locator('#modes').getAttribute('data-selected-index'),'2');
+ await month.dispatchEvent('pointercancel',{pointerId:72,pointerType:'touch',isPrimary:true,bubbles:true});await waitModeCapsule(p);assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'week');
+ await month.focus();await p.keyboard.press('Enter');await waitModeCapsule(p);assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'month');
+ console.log('PASS immediate capsule',name,width,await p.locator('html').getAttribute('data-theme'));
+}
+async function testEditorRefinement(p,name,width){
+ const row=p.locator('#editor .switch-row'),chips=p.locator('#categoryChoices button');
+ const s=await row.evaluate(el=>{const c=getComputedStyle(el);return {bg:c.backgroundColor,border:c.borderTopWidth,padding:c.paddingLeft,height:el.getBoundingClientRect().height}});
+ assert.equal(s.bg,'rgba(0, 0, 0, 0)');assert.equal(s.border,'0px');assert.equal(s.padding,'0px');assert.ok(s.height>=44);
+ const geometry=await chips.evaluateAll(els=>{const p=els[0].parentElement.getBoundingClientRect(),ctx=document.createElement('canvas').getContext('2d');return {parent:p.width,left:p.left,right:p.right,items:els.map(el=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el);ctx.font=s.font;return {x:b.x,right:b.right,y:b.y,width:b.width,height:b.height,text:ctx.measureText(el.textContent).width,available:el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),border:s.borderTopColor,pressed:el.getAttribute('aria-pressed')}})}});
+ const items=geometry.items;assert.equal(items.length,5);assert.ok(Math.abs(items[0].x-geometry.left)<1&&Math.abs(items[4].right-geometry.right)<1,JSON.stringify(geometry));
+ for(const item of items){assert.ok(item.height>=44&&Math.abs(item.y-items[0].y)<1&&Math.abs(item.width-items[0].width)<1&&item.available>=item.text,JSON.stringify(geometry));if(item.pressed==='false')assert.equal(item.border,'rgba(0, 0, 0, 0)')}
+ await chips.nth(1).click();assert.equal(await p.locator('#category').inputValue(),'work');assert.equal(await chips.nth(1).getAttribute('aria-pressed'),'true');assert.notEqual(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)');assert.equal(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),await chips.nth(1).evaluate(el=>getComputedStyle(el).color),'selected outline immediately matches category color');assert.equal(await chips.nth(0).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)','previous category loses outline immediately');await chips.nth(0).click();assert.equal(await chips.nth(0).evaluate(el=>getComputedStyle(el).borderTopColor),await chips.nth(0).evaluate(el=>getComputedStyle(el).color));assert.equal(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)');
+ await capture(p,name+'-'+width+'-'+await p.locator('html').getAttribute('data-theme')+'-refined-editor');
+ console.log('PASS refined editor',name,width,await p.locator('html').getAttribute('data-theme'));
+}
 async function testPeriodGestures(p,name,width,reduced=false){
  const panel=p.locator('.panel');
  const fire=(type,target,opts)=>target.dispatchEvent(type,{pointerType:'touch',pointerId:91,isPrimary:true,button:0,bubbles:true,cancelable:true,...opts});
@@ -112,11 +141,14 @@ async function appearanceRegression(engine,name,width){
  await p.locator('#next').click();assert.equal(await p.evaluate(()=>hapticCalls.length),0);await p.locator('#prev').click();
  await settings();await choice.selectOption('light');assert.equal(await theme(),'light');await noOverflow(p);
  assert.equal(await p.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),'light');
- assert.equal(await p.locator('meta[name=theme-color]').getAttribute('content'),'#edf3fa');
- await p.locator('#appearancePanel summary').click();await p.evaluate(()=>scrollTo(0,0));await capture(p,name+'-'+width+'-light-month');
+ assert.equal(await p.locator('meta[name=theme-color]').getAttribute('content'),'#EFF4F9');
+ const pearl=await p.evaluate(()=>{const s=getComputedStyle(document.documentElement),read=sel=>getComputedStyle(document.querySelector(sel));return {tokens:['--bg','--panel','--accent','--white'].map(k=>s.getPropertyValue(k).trim().toUpperCase()),body:read('body').color,panel:read('.panel').backgroundImage,primary:read('#add').backgroundImage,capsule:getComputedStyle(document.querySelector('#modes'),'::before').backgroundImage,search:read('#search').backgroundColor,day:read('.day[aria-pressed=true]').backgroundImage}});
+ assert.deepEqual(pearl.tokens,['#EFF4F9','#FFFFFF','#A4C9E9','#152D45']);assert.equal(pearl.body,'rgb(21, 45, 69)');assert.equal(pearl.search,'rgb(255, 255, 255)');for(const image of [pearl.panel,pearl.primary,pearl.capsule,pearl.day])assert.match(image,/linear-gradient/);assert.match(pearl.primary,/164, 201, 233/);assert.match(pearl.day,/164, 201, 233/);
+ console.log('PASS Arctic Pearl palette',name,width);
+ await p.locator('#appearancePanel summary').click();await p.evaluate(()=>scrollTo(0,0));await capture(p,name+'-'+width+'-light-month');await testImmediateCapsule(p,name,width);
  for(const m of ['day','week','year','month']){await p.locator('[data-mode='+m+']').click();await waitModeCapsule(p);await noOverflow(p);await filterTextFits(p)}
- await p.locator('#jump').click();const wheel=await p.locator('.date-wheels').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,selected:getComputedStyle(el.querySelector('[data-current=true]')).color,height:el.getBoundingClientRect().height}));assert.deepEqual(wheel,{bg:'rgb(229, 237, 246)',selected:'rgb(20, 40, 63)',height:102});await chooseWheel(p,'Day',10);await capture(p,name+'-'+width+'-light-wheel');await p.locator('#closeJump').click();await p.locator('#dateDialog').waitFor({state:'hidden'});
- await p.locator('#add').click();await p.locator('#title').fill('Событие в светлой теме');await p.locator('#allDay').check();await capture(p,name+'-'+width+'-light-editor');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),1);
+ await p.locator('#jump').click();const wheel=await p.locator('.date-wheels').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,selected:getComputedStyle(el.querySelector('[data-current=true]')).color,height:el.getBoundingClientRect().height}));assert.deepEqual(wheel,{bg:'rgb(234, 242, 249)',selected:'rgb(21, 45, 69)',height:102});await chooseWheel(p,'Day',10);await capture(p,name+'-'+width+'-light-wheel');await p.locator('#closeJump').click();await p.locator('#dateDialog').waitFor({state:'hidden'});
+ await p.locator('#add').click();await testEditorRefinement(p,name,width);await p.locator('#title').fill('Событие в светлой теме');await p.locator('#allDay').check();await capture(p,name+'-'+width+'-light-editor');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),1);
  await settings();await feedback.check();await p.locator('#appearancePanel summary').click();await p.locator('#next').click();assert.deepEqual(await p.evaluate(()=>hapticCalls),[8]);await p.waitForTimeout(100);await p.locator('#prev').click();assert.deepEqual(await p.evaluate(()=>hapticCalls),[8,8]);
  await p.reload();await waitReady(p);assert.equal(await theme(),'light');assert.equal(await p.locator('.event').count(),1);await settings();assert.equal(await feedback.isChecked(),true);
  await choice.selectOption('system');assert.equal(await theme(),'dark');await p.emulateMedia({colorScheme:'light'});await p.waitForFunction(()=>document.documentElement.dataset.theme==='light');assert.equal(await choice.inputValue(),'system');
@@ -130,13 +162,14 @@ async function appearanceRegression(engine,name,width){
  }finally{await browser.close()}
 }
 async function exercise(engine,name,width){root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
- try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.4');assert.equal(await p.locator('#openData').count(),0);
+ try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.6.0');assert.equal(await p.locator('#openData').count(),0);
  for(const [mode,count,label] of [['month',42,'Предыдущий месяц'],['week',7,'Предыдущая неделя'],['day',1,'Предыдущий день'],['year',12,'Предыдущий год']]){await p.locator('[data-mode='+mode+']').click();assert.equal(await p.locator('#grid button').count(),count);assert.equal(await p.locator('#prev').getAttribute('aria-label'),label);await noOverflow(p);await filterTextFits(p);if(mode==='week')assert.match((await p.locator('#month').textContent()).replace(/\s+/gu,' '),/^7–13 дек\. 2026 г\.$/u);if(mode==='year')assert.equal(await p.locator('.mini small').first().evaluate(el=>getComputedStyle(el).textTransform),'none');await waitModeCapsule(p);await capture(p,name+'-'+width+'-'+mode);}
  await testLiquidCapsule(p,name,width);
+ await testImmediateCapsule(p,name,width);
  await testPeriodGestures(p,name,width);
  await p.locator('[data-mode=week]').click();await setDate(p,'2026-12-30');const crossYear=(await p.locator('#month').textContent()).replace(/\s+/gu,' ');assert.match(crossYear,/28 дек\. 2026 г\. — 3 янв\. 2027 г\./u);await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-year');await setDate(p,'2026-04-30');assert.equal((await p.locator('#month').textContent()).replace(/\s+/gu,' '),'27 апр. — 3 мая 2026 г.');await noOverflow(p);await capture(p,name+'-'+width+'-week-cross-month');await setDate(p,'2026-12-09');await p.locator('[data-mode=month]').click();
  for(const id of ['prev','next','add','jump']){const result=await p.locator('#'+id).evaluate(el=>{const s=el.querySelector('svg'),r=s.getBoundingClientRect(),b=el.getBoundingClientRect();return {center:Math.abs(r.y+r.height/2-b.y-b.height/2),height:b.height}});assert.ok(result.center<=1.5,id+' vertical center');assert.ok(result.height>=44,id+' target height');}
- await p.locator('#add').click();await p.locator('#title').fill('QA событие');await p.locator('#allDay').check();await capture(p,name+'-'+width+'-editor');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),1);
+ await p.locator('#add').click();await testEditorRefinement(p,name,width);await p.locator('#title').fill('QA событие');await p.locator('#allDay').check();await capture(p,name+'-'+width+'-editor');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),1);
  const baseline=await p.locator('.day').evaluateAll(nodes=>{const a=nodes.find(x=>x.dataset.date==='2026-12-09'),b=nodes.find(x=>x.dataset.date==='2026-12-10');const offset=x=>x.querySelector('.day-number').getBoundingClientRect().top-x.getBoundingClientRect().top;return Math.abs(offset(a)-offset(b));});assert.ok(baseline<1,'day labels misaligned');
  await p.locator('.event').first().click();await p.locator('#title').fill('QA изменено');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('main').evaluate(x=>x.inert),false,'background unlocked after save');assert.match(await p.locator('.event').first().textContent(),/QA изменено/);await p.locator('#search').fill('QA');assert.equal(await p.locator('#search').inputValue(),'QA');assert.equal(await p.locator('#clearFilters').isVisible(),true);await noOverflow(p);await filterTextFits(p);await capture(p,name+'-'+width+'-filtered');await p.locator('#clearFilters').click();assert.equal(await p.locator('#search').inputValue(),'');
  await p.locator('#dataPanel summary').click();assert.ok(await p.locator('#dataPanel').evaluate(x=>x.open));await noOverflow(p);assert.equal(await p.locator('#chooseBackup').textContent(),'Выбрать файл');assert.equal(await p.locator('#chooseBackup').isEnabled(),true);assert.equal(await p.locator('#importBackup').isHidden(),true);const chooserPromise=p.waitForEvent('filechooser');await p.locator('#chooseBackup').click();const chooser=await chooserPromise;await chooser.setFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{}')});await p.waitForFunction(()=>document.querySelector('#status')?.textContent.includes('Импорт отменён'));assert.equal(await p.locator('.event').count(),1);await capture(p,name+'-'+width+'-backup');
@@ -199,7 +232,7 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  assert.equal(await p.locator('main').evaluate(x=>x.inert),true);
  assert.equal(await p.locator('#editor').evaluate(x=>x.matches(':modal')),true);
  assert.equal(await p.locator('body').evaluate(x=>getComputedStyle(x).overflow),'hidden');
- assert.ok((await handle.boundingBox()).height>=44);
+ const handleBox=await handle.boundingBox();assert.ok(handleBox.height>=44,JSON.stringify(handleBox));assert.equal(await handle.evaluate(el=>getComputedStyle(el).minHeight),'48px');
  await handle.focus();
  assert.equal(await handle.evaluate(x=>getComputedStyle(x).outlineStyle),'none');
  assert.equal(await handle.evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');
@@ -228,6 +261,38 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  }finally{await browser.close()}
 }
 
+async function seriesRegression(engine,name,width){
+ root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
+ try{
+ const ctx=await browser.newContext({viewport:{width,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU',acceptDownloads:true});
+ const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p,'2026-12-09');
+ const cards=()=>p.locator('.event'),options=()=>p.locator('#eventOptions summary').click();
+ const open=async title=>{await p.locator('#add').click();await p.locator('#title').fill(title);await p.locator('#allDay').check();await options()};
+ const save=async()=>{await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'})};
+ await open('Ежедневная серия');await p.locator('#repeat').selectOption('daily');await p.locator('#repeatUntil').fill('2026-12-11');await noOverflow(p);await capture(p,name+'-'+width+'-series-editor');await save();
+ assert.equal(await cards().count(),1);
+ assert.equal(await p.locator('#grid [data-date="2026-12-10"] .marker').count(),1);
+ await setDate(p,'2026-12-10');assert.equal(await cards().count(),1);assert.match(await cards().first().textContent(),/Каждый день/);
+ await setDate(p,'2026-12-12');assert.equal(await cards().count(),0);
+ await p.locator('#search').fill('Ежедневная серия');assert.equal(await cards().count(),1);await p.locator('#clearFilters').click();
+ await setDate(p,'2026-12-10');await cards().first().click();assert.equal(await p.locator('#date').inputValue(),'2026-12-09');assert.equal(await p.locator('#repeatUntil').inputValue(),'2026-12-11');assert.equal(await p.locator('#seriesNotice').isVisible(),true);await p.locator('#title').fill('Серия изменена');
+ p.once('dialog',d=>d.dismiss());await p.locator('#form .save').click();await p.waitForFunction(()=>!document.querySelector('#form .save').disabled);assert.equal(await p.locator('#editor').evaluate(el=>el.open),true);
+ p.once('dialog',d=>d.accept());await save();assert.match(await cards().first().textContent(),/Серия изменена/);assert.equal(await p.locator('#grid .day[aria-pressed=true]').getAttribute('data-date'),'2026-12-10');
+ await setDate(p,'2026-12-31');await open('Поездка');await p.locator('#endDate').fill('2027-01-02');await p.locator('#repeat').selectOption('weekly');await p.locator('#form .save').click();await p.waitForFunction(()=>document.querySelector('#error').textContent.includes('Многодневное'));assert.equal(await p.locator('#editor').evaluate(el=>el.open),true);await p.locator('#repeat').selectOption('none');await save();
+ await setDate(p,'2027-01-01');assert.equal(await cards().count(),1);assert.match(await cards().first().textContent(),/Поездка/);await capture(p,name+'-'+width+'-span');
+ await setDate(p,'2027-01-03');assert.equal(await cards().count(),0);await setDate(p,'2026-12-09');
+ await p.locator('[data-mode=year]').click();await waitModeCapsule(p);assert.equal(await p.locator('.mini small').nth(11).textContent(),'4 события');await p.locator('#next').click();assert.equal(await p.locator('.mini small').first().textContent(),'1 событие');await p.locator('[data-mode=month]').click();await waitModeCapsule(p);await setDate(p,'2026-12-10');
+ await p.locator('#dataPanel summary').click();const dp=p.waitForEvent('download');await p.locator('#exportBackup').click();const dl=await dp;assert.equal(await dl.failure(),null);const exported=await readFile(await dl.path()),raw=JSON.parse(exported.toString('utf8'));assert.equal(raw.data.version,3);assert.equal(raw.data.events.length,2,'series must not be duplicated');assert.equal(raw.data.events.find(e=>e.repeat).repeatUntil,'2026-12-11');assert.equal(raw.data.events.find(e=>e.endDate).endDate,'2027-01-02');
+ await p.reload();await waitReady(p);await setDate(p,'2026-12-10');assert.match(await cards().first().textContent(),/Серия изменена/);
+ // Old application must refuse to read extended state, rather than silently strip new fields.
+ root=before;const oldPage=await ctx.newPage();await oldPage.goto(url);await oldPage.waitForFunction(()=>document.body.dataset.storage==='blocked');assert.equal(await oldPage.locator('#add').isDisabled(),true);await oldPage.close();root=after;
+ await cards().first().click();p.once('dialog',d=>d.dismiss());await p.locator('#remove').click();assert.equal(await p.locator('#editor').evaluate(el=>el.open),true);
+ p.once('dialog',d=>d.accept());await p.locator('#remove').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await cards().count(),0);await setDate(p,'2026-12-11');assert.equal(await cards().count(),0);
+ if(!await p.locator('#dataPanel').evaluate(el=>el.open))await p.locator('#dataPanel summary').click();await p.locator('#importMode').selectOption('replace');p.once('dialog',d=>d.accept());await p.locator('#importBackup').setInputFiles({name:'series.json',mimeType:'application/json',buffer:exported});await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Копия восстановлена'));assert.equal(await cards().count(),1);
+ p.once('dialog',d=>d.accept());await p.locator('#undoRestore').click();await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Восстановление отменено'));assert.equal(await cards().count(),0);await setDate(p,'2027-01-02');assert.equal(await cards().count(),1);assert.match(await cards().first().textContent(),/Поездка/);
+ assert.deepEqual(errors,[]);await ctx.close();console.log('PASS event series',name,width,'recurrence, spans, markers, yearly counts, series edit/delete confirmation, v3 backup, old-client protection, undo');
+ }finally{root=after;await browser.close()}
+}
 async function dataRegression(engine,name){
  root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
  const date='2026-12-09',legacy=JSON.stringify({version:1,events:[{id:'legacy-qa',title:'Старое событие',date,start:'09:00',end:'10:00',note:'legacy'}]});
@@ -249,6 +314,15 @@ async function dataRegression(engine,name){
  const extraBytes=Buffer.from(JSON.stringify(extra));await importRaw('merge',extraBytes);await status('Копия восстановлена');assert.equal(await p.locator('.event').count(),3);
  await importRaw('merge',extraBytes);await p.waitForFunction(()=>!document.querySelector('#add').disabled);assert.equal(await p.locator('.event').count(),3);
  const conflict={...extra,data:{version:2,events:[{...extra.data.events[0],title:'Конфликт'}]}};await p.locator('#importBackup').setInputFiles({name:'conflict.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(conflict))});await status('Конфликт ID');assert.equal(await p.locator('.event').count(),3);
+ const previousStorage=await p.locator('#storageInfo').textContent(),badCategory={...extra,data:{version:3,events:[{...extra.data.events[0],id:'bad-category',category:['work']}]}};
+ for(const importMode of ['replace','merge']){
+  await p.locator('#importMode').selectOption(importMode);
+  const onUnexpectedDialog=d=>{void d.dismiss();};let prompts=0;const countPrompt=d=>{prompts++;onUnexpectedDialog(d)};p.on('dialog',countPrompt);
+  await p.locator('#importBackup').setInputFiles({name:'invalid-category.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(badCategory))});
+  await status('Импорт отменён');await p.waitForFunction(()=>!document.querySelector('#add').disabled);
+  p.off('dialog',countPrompt);assert.equal(prompts,0,'invalid import must be rejected before confirmation');assert.equal(await p.locator('.event').count(),3);assert.equal(await p.locator('#storageInfo').textContent(),previousStorage);assert.match(await p.locator('#status').textContent(),/Некорректная категория|Повреждён формат/);
+ }
+ console.log('PASS invalid category import protection',name);
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await setDate(other);assert.equal(await other.locator('.event').count(),3);
  await p.bringToFront();await p.locator('#add').click();await p.locator('#title').fill('Незавершённый черновик');
  await other.bringToFront();await create(other,'Из другой вкладки');assert.equal(await other.locator('.event').count(),4);await p.bringToFront();
@@ -261,10 +335,11 @@ async function dataRegression(engine,name){
  }finally{await browser.close()}
 }
 try{
- root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.3-month');await p.locator('#jump').click();await capture(p,'before-0.5.3-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.3-editor');await ctx.close()}finally{await b.close()}
+ root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.4-month');await p.locator('#jump').click();await capture(p,'before-0.5.4-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.4-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await appearanceRegression(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])await dataRegression(engine,name);
+ for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await seriesRegression(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){for(const width of [320,393,430])await sheetRegression(engine,name,width);await sheetRegression(engine,name,393,'reduce')}
  root=before;const b2=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b2.newContext({ignoreHTTPSErrors:true,viewport:{width:393,height:852}});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:30000});await setDate(p);await p.locator('#add').click();await p.locator('#title').fill('Сохранить при обновлении');await p.locator('#allDay').check();await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});
  await p.evaluate(()=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme:'light',haptic:false})));
@@ -275,12 +350,12 @@ try{
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
  while(failedRequests===0&&Date.now()<failureDeadline)await delay(100);
  assert.ok(failedRequests>0,'failed asset was actually requested');
- await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.5.4')},{},{timeout:45000});
- assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.3')&&!k.includes('g-calendar-web-0.5.4')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.3');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.6.0')},{},{timeout:45000});
+ assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.4')&&!k.includes('g-calendar-web-0.6.0')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.4');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
  failAsset=false;
  // A second tab must block activation even after the first editor closes.
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await p.bringToFront();
- await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.3');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
- p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.3');await other.close();await p.bringToFront();
- console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.5.4',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.4')&&!k.includes('g-calendar-web-0.5.3')}));console.log('PASS update 0.5.3 -> 0.5.4, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
+ await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.4');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.4');await other.close();await p.bringToFront();
+ console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.6.0',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.6.0')&&!k.includes('g-calendar-web-0.5.4')}));await p.locator('#add').click();await p.locator('#title').fill('Офлайн серия');await p.locator('#allDay').check();await p.locator('#eventOptions summary').click();await p.locator('#repeat').selectOption('daily');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),2);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),2);console.log('PASS extended offline save after migration');console.log('PASS update 0.5.4 -> 0.6.0, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
 }finally{await new Promise(r=>server.close(r))}

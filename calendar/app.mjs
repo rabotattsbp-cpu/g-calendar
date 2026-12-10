@@ -1,9 +1,9 @@
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline} from "./core.mjs?v=0.5.4";
-import {shiftDay} from "./core.mjs?v=0.5.4";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.5.4";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.5.4";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.5.4";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.5.4";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn} from "./core.mjs?v=0.6.0";
+import {shiftDay} from "./core.mjs?v=0.6.0";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -18,7 +18,7 @@ let lastHaptic=-Infinity;
 function applyAppearance(){
  const theme=appearance.theme==="system"?(appearanceMedia.matches?"dark":"light"):appearance.theme;
  document.documentElement.dataset.theme=theme;
- document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#edf3fa":"#0a1424";
+ document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#EFF4F9":"#0a1424";
  $("themeChoice").value=appearance.theme;$("hapticChoice").disabled=!hapticAvailable;$("hapticChoice").checked=hapticAvailable&&appearance.haptic;
  $("hapticNote").textContent=hapticAvailable?"Короткий отклик при выборе и перелистывании. Зависит от устройства и системных настроек.":"Браузер не предоставляет вибрацию. Визуальный отклик работает.";
 }
@@ -40,7 +40,7 @@ function controls(){
  $("add").disabled=blocked||busy;for(const b of $("categoryChoices").querySelectorAll("button"))b.disabled=busy;for(const id of ["exportBackup","importBackup","importMode","chooseBackup"])$(id).disabled=blocked||busy;
  for(const el of document.querySelectorAll(".event,.slot"))el.disabled=blocked||busy;
  $("undoRestore").disabled=blocked||busy||snapshot?.rollback==null;
- for(const id of ["title","date","note","allDay","category","cancel","remove"])$(id).disabled=busy;
+ for(const id of ["title","date","note","allDay","category","endDate","repeat","repeatUntil","cancel","remove"])$(id).disabled=busy;syncExtended();
  $("form").querySelector(".save").disabled=busy||blocked;toggleTime();
 }
 function notify(){try{channel?.postMessage({revision:snapshot.revision})}catch{}try{localStorage.setItem(SIGNAL,String(snapshot.revision))}catch{}}
@@ -60,21 +60,17 @@ function render(){
  $("month").textContent=mode==="year"?String(y):mode==="day"?format(selected,{day:"numeric",month:"long"}):mode==="week"?weekTitle(week):format(selected,{month:"long",year:"numeric"});
  const prevLabel={day:"Предыдущий день",week:"Предыдущая неделя",month:"Предыдущий месяц",year:"Предыдущий год"},nextLabel={day:"Следующий день",week:"Следующая неделя",month:"Следующий месяц",year:"Следующий год"};$("prev").setAttribute("aria-label",prevLabel[mode]);$("next").setAttribute("aria-label",nextLabel[mode]);$("month").textContent=$("month").textContent.replace(/^./u,c=>c.toLocaleUpperCase("ru-RU"));
  $("prev").disabled=!moveDate(selected,mode,-1);$("next").disabled=!moveDate(selected,mode,1);$("selected").textContent=format(selected,{weekday:"long",day:"numeric",month:"long"});
- const modes=$("modes"),modeIndex=["day","week","month","year"].indexOf(mode),previous=modes.dataset.selectedIndex;
- if(previous!==String(modeIndex)){
-  if(previous!==undefined){modes.dataset.motion=modeIndex>Number(previous)?"forward":"backward"}
-  modes.style.setProperty("--mode-index",String(modeIndex));modes.style.setProperty("--mode-rest",String(3-modeIndex));modes.dataset.selectedIndex=String(modeIndex);
- }
- for(const b of modes.querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
- const query=$("search").value,cat=$("filter").value,filtered=searchEvents(events,query,cat),dots=dayMarkers(filtered);const grid=$("grid");grid.replaceChildren();grid.className="grid"+(mode==="year"?" year":mode==="day"?" single":"");$("weekdays").hidden=!["week","month"].includes(mode);
- if(mode==="year"){const counts=new Map();for(const e of filtered)counts.set(e.date.slice(0,7),(counts.get(e.date.slice(0,7))??0)+1);for(let i=1;i<=12;i++){const d=y+"-"+String(i).padStart(2,"0")+"-01",b=node("button","mini",format(d,{month:"long"}));b.append(node("small","",summaryText(counts.get(d.slice(0,7))??0)));b.setAttribute("aria-pressed",String(i===m));if(y===Number(localToday().slice(0,4))&&i===Number(localToday().slice(5,7)))b.setAttribute("aria-current","date");b.onclick=e=>{pulse(e);selected=d;setMode("month")};grid.append(b)}}
+ syncModeCapsule(modePreview?.target??mode);
+ for(const b of $("modes").querySelectorAll("button"))b.setAttribute("aria-pressed",String(b.dataset.mode===mode));
+ const query=$("search").value,cat=$("filter").value,filtered=searchEvents(events,query,cat),dates=mode==="month"?monthGrid(y,m).filter(d=>d.valid).map(d=>d.key):mode==="week"?week:mode==="day"?[selected]:[],dots=dayMarkers(filtered,dates);const grid=$("grid");grid.replaceChildren();grid.className="grid"+(mode==="year"?" year":mode==="day"?" single":"");$("weekdays").hidden=!["week","month"].includes(mode);
+ if(mode==="year"){const counts=monthEventCounts(filtered,y);for(let i=1;i<=12;i++){const d=y+"-"+String(i).padStart(2,"0")+"-01",b=node("button","mini",format(d,{month:"long"}));b.append(node("small","",summaryText(counts.get(d.slice(0,7))??0)));b.setAttribute("aria-pressed",String(i===m));if(y===Number(localToday().slice(0,4))&&i===Number(localToday().slice(5,7)))b.setAttribute("aria-current","date");b.onclick=e=>{pulse(e);selected=d;setMode("month")};grid.append(b)}}
  else if(mode==="day"){grid.append(dayButton(selected,true,dots))}
  else if(mode==="week"){for(const d of weekGrid(selected))grid.append(dayButton(d,true,dots))}
  else{for(const d of monthGrid(y,m))grid.append(dayButton(d.valid?d.key:null,d.inMonth,dots))}
  const searching=query.trim().length>0;const filtering=cat!=="all";const day=eventsFor(filtered,selected);const shown=searching?filtered:day;$("selected").textContent=searching?"Результаты поиска ("+shown.length+")":format(selected,{weekday:"long",day:"numeric",month:"long"});
  $("agendaSummary").textContent=summaryText(shown.length)+(shown.some(e=>e.allDay)?" · "+shown.filter(e=>e.allDay).length+" на весь день":"");$("clearFilters").hidden=!searching&&cat==="all";
  $("events").replaceChildren();if(!shown.length){const copy=emptyAgenda(searching,filtering,blocked);const empty=node("div","empty empty-state");empty.append(uiIcon(copy.symbol==="⌕"?"search":"circle","empty-symbol"),node("strong","",copy.title),node("p","",copy.detail));$("events").append(empty)}
- for(const e of shown){const b=node("button","event cat-"+e.category),t=node("span","time",e.allDay?"Весь день":e.start+" – "+e.end),detail=node("span","detail"),title=node("strong","",e.title),tag=node("small","tag",CATEGORIES[e.category]+(searching?" · "+format(e.date,{day:"numeric",month:"short",year:"numeric"}):""));detail.append(title,tag);if(e.note)detail.append(node("small","",e.note));const arrow=uiIcon("right","event-arrow");b.append(t,detail,arrow);b.disabled=blocked||busy;b.onclick=()=>openEditor(e);$("events").append(b)}
+ for(const e of shown){const b=node("button","event cat-"+e.category),t=node("span","time",e.allDay?"Весь день":e.start+" – "+e.end),detail=node("span","detail"),title=node("strong","",e.title),tag=node("small","tag",CATEGORIES[e.category]+(searching?" · "+format(e.date,{day:"numeric",month:"short",year:"numeric"}):""));detail.append(title,tag);if(e.repeat)detail.append(node("small","event-series",REPEATS[e.repeat]+(e.repeatUntil?" · до "+format(e.repeatUntil,{day:"numeric",month:"short",year:"numeric"}):"")));if(e.endDate)detail.append(node("small","event-series",format(e.date,{day:"numeric",month:"short",year:"numeric"})+" — "+format(e.endDate,{day:"numeric",month:"short",year:"numeric"})));if(e.note)detail.append(node("small","",e.note));const arrow=uiIcon("right","event-arrow");b.append(t,detail,arrow);b.disabled=blocked||busy;b.onclick=()=>openEditor(e);$("events").append(b)}
  controls();renderTimeline(day,searching);
 }
 function renderTimeline(day,searching){const root=$("timeline"),previous=root.querySelector(".timeline-scroll"),keep=root.dataset.date===selected&&!root.hidden,top=keep?previous?.scrollTop??0:0,left=keep?previous?.scrollLeft??0:0;root.replaceChildren();root.dataset.date=selected;root.hidden=mode!=="day"||searching;if(root.hidden)return;root.append(node("h3","timeline-title","Шкала дня"));const sc=node("div","timeline-scroll"),body=node("div","timeline-body"),slots=timeline(day);const lanes=slots.reduce((max,s)=>Math.max(max,s.lane+1),1);body.style.minWidth=Math.max(150,lanes*75)+"px";
@@ -90,7 +86,10 @@ function syncEditorNumbers(){for(const id of ["date","start","end"])numericValue
 function editorContext(){const d=$("date").value;$("editorContext").textContent=validDate(d)?format(d,{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"Выбери дату";numericValue("date")}
 for(const id of ["date","start","end"])for(const event of ["input","change"])$(id).addEventListener(event,()=>numericValue(id));
 function toggleTime(){const a=$("allDay").checked;$("times").hidden=a;for(const id of ["start","end"]){$(id).disabled=a||busy;$(id).required=!a}}
-function currentDraft(){return draftSignature({title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}
+function syncExtended(){const repeat=$("repeat").value;
+ $("repeatUntil").disabled=busy||repeat==="none";$("repeatHint").textContent=repeat==="monthly"||repeat==="yearly"?"Если такой даты нет, повтор пропускается.":repeat==="weekdays"?"Понедельник — пятница.":"";
+}
+function currentDraft(){return draftSignature({endDate:$("endDate").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value,title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}
 const sheet=$("editor"),sheetHandle=$("sheetHandle"),sheetBackground=document.querySelector("main");
 let sheetDrag=null,sheetClosing=false,sheetTimer=null,sheetTransition=null,sheetPreviousInert=false;
 function resetSheetDrag(){
@@ -148,7 +147,9 @@ sheetHandle.addEventListener("pointerup",e=>{
 for(const event of ["pointercancel","lostpointercapture"])sheetHandle.addEventListener(event,e=>{if(sheetDrag?.id===e.pointerId)resetSheetDrag()});
 sheetHandle.addEventListener("click",e=>{if(e.detail!==0)return;requestEditorClose()});
 
-function openEditor(e=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;$("editorTitle").textContent=e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
+function openEditor(e=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;$("editorTitle").textContent=e?.repeat?"Редактирование серии":e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";$("endDate").value=e?.endDate??"";$("repeat").value=e?.repeat??"none";$("repeatUntil").value=e?.repeatUntil??"";$("eventOptions").open=!!(e?.repeat||e?.endDate);$("seriesNotice").hidden=!e?.repeat;$("remove").textContent=e?.repeat?"Удалить всю серию":"Удалить событие";syncExtended();paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
+for(const [value,title] of Object.entries(REPEATS)){const option=node("option","",title);option.value=value;$("repeat").append(option)}
+$("repeat").addEventListener("change",()=>{if($("repeat").value==="none")$("repeatUntil").value="";syncExtended()});
 for(const [id,title] of Object.entries(CATEGORIES)){for(const target of ["category","filter"]){const o=node("option","",title);o.value=id;$(target).append(o)}const chip=node("button","category-chip cat-"+id,title);chip.type="button";chip.dataset.category=id;chip.onclick=()=>{$("category").value=id;paintCategories()};$("categoryChoices").append(chip)}
 $("category").onchange=paintCategories;$("date").onchange=editorContext;$("clearFilters").onclick=()=>{$("search").value="";$("filter").value="all";render()};
 // Virtual rows keep the entire supported year range scrollable without thousands of DOM nodes.
@@ -256,11 +257,50 @@ $("jump").onclick=openDateWheel;$("closeJump").onclick=()=>$("dateDialog").close
 $("dateDialog").addEventListener("close",clearWheelTimers);
 $("jumpForm").onsubmit=e=>{e.preventDefault();clearWheelTimers();for(const key of ["year","month","day"])changeWheel(key,readWheel(key));const d=$("jumpDate").value;if(!validDate(d)){$("jumpError").textContent="Выбери корректную дату";return}$("dateDialog").close();select(d)};
 $("grid").addEventListener("keydown",e=>{if(!e.target.matches(".day")||mode==="year")return;const delta={ArrowLeft:-1,ArrowRight:1,ArrowUp:mode==="day"?-1:-7,ArrowDown:mode==="day"?1:7}[e.key];if(delta===undefined)return;e.preventDefault();const d=shiftDay(e.target.dataset.date||selected,delta);if(d)select(d,true)});
-$("modes").onclick=e=>{const b=e.target.closest("button[data-mode]");if(b&&b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}};$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
+// Single liquid indicator previews a touch immediately; only a completed tap commits the mode.
+const modeNav=$("modes"),modeNames=["day","week","month","year"];
+let modePreview=null,modeIgnoreClickUntil=0;
+function syncModeCapsule(target){
+ const index=modeNames.indexOf(target),previous=modeNav.dataset.selectedIndex;
+ if(index<0||previous===String(index))return;
+ if(previous!==undefined)modeNav.dataset.motion=index>Number(previous)?"forward":"backward";
+ modeNav.style.setProperty("--mode-index",String(index));modeNav.style.setProperty("--mode-rest",String(3-index));modeNav.dataset.selectedIndex=String(index);
+}
+function cancelModePreview(){
+ if(!modePreview)return;modePreview=null;syncModeCapsule(mode);
+}
+modeNav.addEventListener("pointerdown",e=>{
+ const b=e.target.closest("button[data-mode]");
+ if(!b||!e.isPrimary||e.button!==0)return;
+ modeIgnoreClickUntil=0;
+ cancelModePreview();
+ if(b.dataset.mode===mode)return;
+ modePreview={id:e.pointerId,target:b.dataset.mode,x:e.clientX,y:e.clientY};
+ syncModeCapsule(modePreview.target);
+});
+window.addEventListener("pointermove",e=>{
+ const g=modePreview;if(!g||e.pointerId!==g.id)return;
+ if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>12){modeIgnoreClickUntil=performance.now()+500;cancelModePreview()}
+},{passive:true});
+window.addEventListener("pointerup",e=>{
+ const g=modePreview;if(!g||e.pointerId!==g.id)return;
+ const b=document.elementFromPoint(e.clientX,e.clientY)?.closest("button[data-mode]");
+ modePreview=null;
+ if(b?.dataset.mode===g.target&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<=12){modeIgnoreClickUntil=performance.now()+500;pulse(e);setMode(g.target)}
+ else{modeIgnoreClickUntil=performance.now()+500;syncModeCapsule(mode)}
+});
+window.addEventListener("pointercancel",e=>{if(modePreview?.id===e.pointerId){modeIgnoreClickUntil=performance.now()+500;cancelModePreview()}});
+window.addEventListener("blur",cancelModePreview);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")cancelModePreview()});
+modeNav.onclick=e=>{
+ const b=e.target.closest("button[data-mode]");if(!b)return;
+ if(e.detail!==0&&performance.now()<modeIgnoreClickUntil){e.preventDefault();return}
+ cancelModePreview();if(b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}
+};$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
 $("prev").onclick=e=>{if(move(-1))pulse(e)};$("next").onclick=e=>{if(move(1))pulse(e)};$("today").onclick=e=>{const d=localToday();if(d!==selected)pulse(e);select(d)};$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;
-$("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const e=validateEvent({id:editing??crypto.randomUUID(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value});if(editing&&!events.some(x=>x.id===editing))throw Error("Событие уже удалено");await persist(editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(e.date)}catch(e){$("error").textContent=e.message}})};
+$("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const e=validateEvent({id:editing??crypto.randomUUID(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value,endDate:$("endDate").value||$("date").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});const original=editing?events.find(x=>x.id===editing):null;if(editing&&!original)throw Error("Событие уже удалено");if(original?.repeat&&!confirm("Изменить всю серию событий?"))return;const target=editing&&occursOn(e,selected)?selected:e.date;await persist(editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(target)}catch(e){$("eventOptions").open=true;$("error").textContent=e.message}})};
 $("editor").addEventListener("cancel",e=>{e.preventDefault();requestEditorClose()});
-$("remove").onclick=()=>{if(sheetClosing||busy||!editing||!confirm("Удалить событие?"))return;void operation(async()=>{try{await persist(events.filter(e=>e.id!==editing));closeSheetNow();render()}catch(e){$("error").textContent=e.message}})};
+$("remove").onclick=()=>{if(sheetClosing||busy||!editing||!confirm(events.find(e=>e.id===editing)?.repeat?"Удалить всю серию и все её повторения?":"Удалить событие?"))return;void operation(async()=>{try{await persist(events.filter(e=>e.id!==editing));closeSheetNow();render()}catch(e){$("error").textContent=e.message}})};
 window.addEventListener("storage",e=>{if(e.key===SIGNAL||e.key===null)void refresh();if(e.key===LEGACY_KEY&&snapshot)status("Старое приложение изменило прежнее хранилище. Эти изменения не перенесены автоматически; закрой старую версию.")});
 window.addEventListener("focus",()=>refresh());document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refresh()});
 $("exportBackup").onclick=()=>{void operation(async()=>{try{const latest=await store.read();const raw=makeBackup(latest.events),url=URL.createObjectURL(new Blob([raw],{type:"application/json"})),link=node("a");link.href=url;link.download="g-calendar-"+localToday()+".json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status("Резервная копия подготовлена. Проверь сохранение файла в браузере.")}catch(e){status(e.message)}})};
