@@ -248,3 +248,7 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 :root[data-theme=light] .day.other{color:#697E94}
 :root[data-theme=light] .day.weekend:not([aria-pressed=true]):not(.other){color:#53677D}
 :root[data-theme=light] .legend-event{background:var(--accent)}
+
+/* Arctic Pearl: clearer navigation controls only; preserve geometry and dark theme. */
+:root[data-theme=light] #modes::before{background:linear-gradient(145deg,#E7F1FA,#BFD8ED);box-shadow:0 3px 7px #315D801F,inset 0 0 0 1px #7893AA}
+:root[data-theme=light] #prev,:root[data-theme=light] #next{background:linear-gradient(145deg,#E7F1FA,#C5DBEE);box-shadow:inset 0 0 0 1px #7893AA,var(--pearl-shadow)}
