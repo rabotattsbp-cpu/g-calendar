@@ -1,0 +1,43 @@
+name: Calendar dependency and browser environment probe
+on:
+  push:
+    branches:
+      - qa/g-calendar-cache-environment-probe
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve lockfile from npm registry
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/calendar-lock"
+          cd "$RUNNER_TEMP/calendar-lock"
+          printf '%s\n' '{"name":"g-calendar-browser-qa","version":"0.6.0","private":true,"devDependencies":{"playwright":"1.51.1"}}' > package.json
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org/
+          node --input-type=module -e 'import fs from "node:fs";const l=JSON.parse(fs.readFileSync("package-lock.json","utf8"));console.log("LOCK_JSON="+JSON.stringify(l));for(const [name,v] of Object.entries(l.packages)){if(name){if(!v.resolved?.startsWith("https://registry.npmjs.org/")||!v.integrity?.startsWith("sha512-"))throw Error("Unpinned package "+name);}}'
+          npm view playwright@1.51.1 dist.integrity --registry=https://registry.npmjs.org/
+          npm view playwright-core@1.51.1 dist.integrity --registry=https://registry.npmjs.org/
+      - name: Measure cold and warm npm tarball cache
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/calendar-lock"
+          export npm_config_cache="$RUNNER_TEMP/calendar-npm-cache"
+          /usr/bin/time -f 'COLD_NPM_SECONDS=%e' npm ci --ignore-scripts --no-audit --no-fund --omit=optional
+          npm cache verify
+          rm -rf node_modules
+          /usr/bin/time -f 'WARM_NPM_SECONDS=%e' npm ci --offline --ignore-scripts --no-audit --no-fund --omit=optional
+          node -e 'const p=require("playwright/package.json"), c=require("playwright-core/package.json");if(p.version!=="1.51.1"||c.version!==p.version)process.exit(1);console.log("LOCKED_PACKAGE_OK",p.version)'
+          du -sb "$npm_config_cache/_cacache"
+      - name: Inspect official prebuilt browser image and measure pull
+        run: |
+          set -euo pipefail
+          image=mcr.microsoft.com/playwright:v1.51.1-noble
+          /usr/bin/time -f 'IMAGE_PULL_SECONDS=%e' docker pull --platform linux/amd64 "$image"
+          docker image inspect "$image" --format 'IMAGE_METADATA={{json .RepoDigests}} {{.Id}} {{.Os}} {{.Architecture}} {{.Size}}'
+          docker run --rm --network none --entrypoint /bin/bash "$image" -ec 'node --version; openssl version; cat /etc/os-release; ls -1 /ms-playwright'
