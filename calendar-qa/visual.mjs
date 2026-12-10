@@ -353,7 +353,26 @@ async function dataRegression(engine,name){
  console.log('PASS data regression',name,'legacy migration, export, replace, undo across reload, merge, duplicate and conflict protection, cross-tab draft, corrupt legacy');
  }finally{await browser.close()}
 }
+async function contrastEvidence(){
+ const baseline=process.argv[4];if(!baseline)return;
+ const browser=await chromium.launch({args:['--ignore-certificate-errors']});
+ try{
+  const result=[];
+  for(const [label,dir] of [['before',resolve(baseline)],['after',after]]){
+   root=dir;
+   const ctx=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU',reducedMotion:'reduce'});
+   await ctx.addInitScript(()=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme:'light',haptic:false})));
+   const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p,'2026-12-10');await p.locator('[data-mode=month]').click();await waitModeCapsule(p);
+   await p.evaluate(()=>scrollTo(0,0));await p.evaluate(()=>document.fonts.ready);
+   const layout=await p.evaluate(()=>['#prev','#next','#modes','#modes [aria-pressed=true]','#grid','#add'].map(sel=>{const b=document.querySelector(sel).getBoundingClientRect();return [b.x,b.y,b.width,b.height]}));
+   result.push(layout);await p.screenshot({path:'qa-evidence/contrast-'+label+'-393.png'});await ctx.close();
+  }
+  assert.deepEqual(result[0],result[1],'navigation contrast must not change geometry');
+  console.log('PASS equal geometry and comparable 393px light screenshots');
+ }finally{await browser.close();root=after}
+}
 try{
+ await contrastEvidence();
  root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.4-month');await p.locator('#jump').click();await capture(p,'before-0.5.4-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.4-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await appearanceRegression(engine,name,w);
