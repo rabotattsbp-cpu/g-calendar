@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {planRetry,readSnapshot,REPO,WORKFLOW,JOBS,WORKFLOW_SHAS} from '../tools/ci-retry-plan.mjs';
+const sha='a'.repeat(40),other='b'.repeat(40),runId=123,now=Date.parse('2026-12-10T12:00:00Z');
+const [oldBlob,newBlob]=Object.keys(WORKFLOW_SHAS);
+const artifact=(name,patch={})=>({name,expired:false,size_in_bytes:100,digest:'sha256:'+'1'.repeat(64),workflow_run:{id:runId,head_sha:sha},...patch});
+const candidate=()=>artifact('calendar-0.6.0-staged-candidate'),provenance=()=>artifact('calendar-candidate-provenance');
+function fixture(conclusions=['success','success','success'],attempt=1){
+ const jobs=Object.entries(JOBS).map(([key,name],i)=>({id:i+1,name,run_id:runId,head_sha:sha,run_attempt:attempt,status:'completed',conclusion:conclusions[i]}));
+ const artifacts=conclusions[1]==='success'?[candidate(),provenance()]:[];
+ const roots=jobs.filter(j=>['failure','timed_out','cancelled'].includes(j.conclusion));
+ return {run:{id:runId,path:WORKFLOW,event:'push',repository:{full_name:REPO},head_repository:{full_name:REPO},head_branch:'qa/test',head_sha:sha,run_attempt:attempt,status:'completed',conclusion:conclusions.every(c=>c==='success')?'success':'failure',created_at:'2026-12-10T11:00:00Z',updated_at:'2026-12-10T11:05:00Z'},jobList:{total_count:3,jobs},artifactList:{total_count:artifacts.length,artifacts},expectedSha:sha,currentHead:sha,workflowSha:newBlob,now,diagnoses:roots.map(j=>({jobId:j.id,runId,sha,kind:'transient-infrastructure',evidence:'Verified runner disconnect in job log'}))};
+}
+const action=s=>planRetry(s).action;
+function add(s,a){s.artifactList.artifacts.push(a);s.artifactList.total_count++}
+test('successful run must never be repeated',()=>assert.equal(action(fixture()),'no-repeat'));
+test('active run not duplicated',()=>{const s=fixture();s.run.status='in_progress';assert.equal(action(s),'wait')});
+test('new commit never reuses old run as proof',()=>{const s=fixture(['success','success','failure']);s.expectedSha=other;s.currentHead=other;assert.equal(action(s),'new-candidate')});
+test('branch moved',()=>{const s=fixture();s.currentHead=other;assert.equal(action(s),'stale-ref')});
+test('browser-only failure retains successful unit and package',()=>{const s=fixture(['success','success','failure']);const p=planRetry(s);assert.equal(p.action,'rerun-job');assert.deepEqual(p.scheduledJobs,['release']);assert.deepEqual(p.retainSuccessfulJobs,['unit','package']);assert.deepEqual(p.command.slice(-2),['--job','3'])});
+test('unit failure schedules dependent browser, not successful package',()=>{const p=planRetry(fixture(['failure','success','skipped']));assert.equal(p.action,'rerun-job');assert.deepEqual(p.scheduledJobs,['unit','release']);assert.deepEqual(p.retainSuccessfulJobs,['package'])});
+test('package failure schedules dependent browser, not successful unit',()=>{const p=planRetry(fixture(['success','failure','skipped']));assert.deepEqual(p.scheduledJobs,['package','release']);assert.deepEqual(p.retainSuccessfulJobs,['unit'])});
+test('two failed roots use one failed-jobs request including dependents',()=>{const p=planRetry(fixture(['failure','failure','skipped']));assert.equal(p.action,'rerun-failed');assert.deepEqual(p.scheduledJobs,['unit','package','release']);assert.equal(p.command.at(-1),'--failed')});
+test('unclassified, code failure, empty evidence, wrong job/SHA/run refused',()=>{for(const patch of [{kind:'unknown'},{kind:'test-failure'},{evidence:''},{jobId:42},{sha:other},{runId:99}]){const s=fixture(['success','success','failure']);Object.assign(s.diagnoses[0],patch);assert.equal(action(s),'diagnose')}const s=fixture(['failure','success','skipped']);s.diagnoses=[];assert.equal(action(s),'diagnose')});
+test('second attempt stops; no infinite retry',()=>assert.equal(action(fixture(['success','success','failure'],2)),'diagnose'));
+test('expired or invalid age refused',()=>{for(const created_at of ['2026-10-01T12:00:00Z','bad','2026-12-11T12:00:00Z']){const s=fixture(['success','success','failure']);s.run.created_at=created_at;assert.equal(action(s),'diagnose')}});
+test('unknown workflow, repository and event refused',()=>{for(const patch of [{path:'evil.yml'},{event:'pull_request'},{repository:{full_name:'other/repo'}},{head_repository:{full_name:'other/repo'}}]){const s=fixture(['success','success','failure']);Object.assign(s.run,patch);assert.equal(action(s),'diagnose')}const s=fixture(['success','success','failure']);s.workflowSha=other;assert.equal(action(s),'diagnose')});
+test('missing/extra/duplicate/mismatched jobs fail closed',()=>{for(const mutate of [s=>s.jobList.total_count++,s=>s.jobList.jobs.pop(),s=>s.jobList.jobs[1].name=s.jobList.jobs[0].name,s=>s.jobList.jobs[1].id=s.jobList.jobs[0].id,s=>s.jobList.jobs[0].head_sha=other,s=>s.jobList.jobs[0].run_id=99,s=>s.jobList.jobs[0].run_attempt=2,s=>s.jobList.jobs[0].status='queued']){const s=fixture(['success','success','failure']);mutate(s);assert.equal(action(s),'diagnose')}});
+test('unexpected skipped or inconsistent dependent status refused',()=>{for(const c of [['skipped','success','skipped'],['failure','success','success'],['success','success','skipped'],['failure','success','failure']])assert.equal(action(fixture(c)),'diagnose')});
+test('package artifact must be current, complete, unexpired and unique',()=>{for(const patch of [{expired:true},{size_in_bytes:0},{digest:null},{workflow_run:{id:99,head_sha:sha}},{workflow_run:{id:runId,head_sha:other}}]){const s=fixture(['success','success','failure']);Object.assign(s.artifactList.artifacts[0],patch);assert.equal(action(s),'diagnose')}const missing=fixture(['success','success','failure']);missing.artifactList.artifacts.pop();missing.artifactList.total_count--;assert.equal(action(missing),'diagnose');const duplicate=fixture(['success','success','failure']);add(duplicate,candidate());assert.equal(action(duplicate),'diagnose');const incomplete=fixture(['success','success','failure']);incomplete.artifactList.total_count++;assert.equal(action(incomplete),'diagnose')});
+test('partial package upload and stale approved package block retry',()=>{const s=fixture(['success','failure','skipped']);add(s,candidate());assert.equal(action(s),'diagnose');const t=fixture(['success','success','failure']);add(t,artifact('calendar-0.6.0-approved-package'));assert.equal(action(t),'diagnose')});
+test('preserve first evidence; only reviewed new workflow supports separate second evidence',()=>{const s=fixture(['success','success','failure']);add(s,artifact('calendar-0.6.0-rehearsal-evidence'));assert.equal(action(s),'rerun-job');s.workflowSha=oldBlob;assert.equal(action(s),'diagnose');s.workflowSha=newBlob;add(s,artifact('calendar-0.6.0-rehearsal-evidence-attempt-2'));assert.equal(action(s),'diagnose')});
+test('same SHA successful old workflow recognized, unsupported workflow not accepted',()=>{const s=fixture();s.workflowSha=oldBlob;assert.equal(action(s),'no-repeat');s.workflowSha='c'.repeat(40);assert.equal(action(s),'diagnose')});
+test('validated snapshot uses read-only endpoints and detects race',async()=>{
+ const s=fixture(['success','success','failure']);let reads=0;
+ const get=async path=>{assert.ok(path.startsWith('repos/'+REPO+'/'));if(path.endsWith('/actions/runs/123')){reads++;return {...s.run}}if(path.includes('/jobs?'))return s.jobList;if(path.includes('/artifacts?'))return s.artifactList;if(path.includes('/contents/')){assert.ok(path.endsWith(sha));return {sha:newBlob}}if(path.includes('/git/ref/heads/'))return {object:{sha}};throw Error('unexpected path')};
+ const snap=await readSnapshot(get,runId,sha,s.diagnoses);assert.equal(reads,2);assert.equal(action({...snap,now}),'rerun-job');
+ let k=0;await assert.rejects(readSnapshot(async path=>{const z=await get(path);if(path.endsWith('/actions/runs/123')&&++k===2)return {...z,run_attempt:2};return z},runId,sha,s.diagnoses),/Run changed/);
+ let r=0;await assert.rejects(readSnapshot(async path=>{const z=await get(path);if(path.includes('/git/ref/heads/')&&++r===2)return {object:{sha:other}};return z},runId,sha,s.diagnoses),/Branch changed/);
+});

@@ -4,6 +4,7 @@ on:
     branches:
       - qa/g-calendar-0.6.0-release
       - qa/g-calendar-0.6.0-ci-optimized
+      - qa/g-calendar-0.6.0-targeted-retry
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           for f in calendar/*.mjs calendar/sw.js tools/*.mjs tests/*.mjs calendar-qa/*.mjs; do node --check "$f"; done
-          node --test tests/release-package.test.mjs tests/extended-events.test.mjs
+          node --test tests/release-package.test.mjs tests/extended-events.test.mjs tests/ci-retry-plan.test.mjs
   package:
     name: Independent reproducible package and SHA-256
     runs-on: ubuntu-24.04
@@ -105,6 +106,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: calendar-0.6.0-rehearsal-evidence
+          name: ${{ github.run_attempt == 1 && 'calendar-0.6.0-rehearsal-evidence' || format('calendar-0.6.0-rehearsal-evidence-attempt-{0}', github.run_attempt) }}
           path: qa-evidence/
           if-no-files-found: warn
