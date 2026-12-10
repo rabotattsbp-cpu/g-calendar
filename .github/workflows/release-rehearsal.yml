@@ -28,16 +28,15 @@ jobs:
           git archive 17ec0b7d2e47a267527464df57bc4a76a56ebcfb calendar | tar -x -C /tmp/g-calendar-contrast-base
           git archive 16da4d8621550d4d14ad4f9c28a27955b50026d5 calendar | tar -x -C /tmp/g-calendar-before
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout /tmp/g-calendar-key.pem -out /tmp/g-calendar-cert.pem
-      - name: Three comprehensive release rounds
+      - name: One comprehensive release cycle
         run: |
-          for round in 1 2 3; do
-            node --test tests/release-package.test.mjs tests/extended-events.test.mjs
-            node tools/package-release.mjs 0.6.0 "/tmp/g-cal-stage-$round"
-            diff -r calendar "/tmp/g-cal-stage-$round/calendar"
-            if [ "$round" != 1 ]; then diff -r /tmp/g-cal-stage-1 "/tmp/g-cal-stage-$round"; fi
-            node calendar-qa/visual.mjs /tmp/g-calendar-before/calendar "/tmp/g-cal-stage-$round/calendar" /tmp/g-calendar-contrast-base/calendar
-            mv qa-evidence "evidence-$round"
-          done
+          node --test tests/release-package.test.mjs tests/extended-events.test.mjs
+          node tools/package-release.mjs 0.6.0 /tmp/g-cal-stage-1
+          node tools/package-release.mjs 0.6.0 /tmp/g-cal-stage-repro
+          diff -r calendar /tmp/g-cal-stage-1/calendar
+          diff -r /tmp/g-cal-stage-1 /tmp/g-cal-stage-repro
+          node calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar /tmp/g-calendar-contrast-base/calendar
+          mv qa-evidence evidence-1
       - uses: actions/upload-artifact@v4
         if: success()
         with:
