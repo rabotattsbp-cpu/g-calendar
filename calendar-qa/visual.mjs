@@ -100,8 +100,37 @@ async function testPeriodGestures(p,name,width,reduced=false){
  await setDate(p,'2026-12-09');
  console.log('PASS period gestures',name,width,reduced?'reduced motion':'axis lock, drag feedback, all four modes, cancel, bounds, quick create');
 }
+async function appearanceRegression(engine,name,width){
+ root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
+ try{
+ const ctx=await browser.newContext({viewport:{width,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU',colorScheme:'dark'});
+ await ctx.addInitScript(()=>{window.hapticCalls=[];Object.defineProperty(navigator,'vibrate',{configurable:true,value:n=>{window.hapticCalls.push(n);return true}})});
+ const p=await ctx.newPage(),errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);
+ const theme=()=>p.locator('html').getAttribute('data-theme'),choice=p.locator('#themeChoice'),feedback=p.locator('#hapticChoice');
+ const settings=async()=>{if(!await p.locator('#appearancePanel').evaluate(el=>el.open))await p.locator('#appearancePanel summary').click()};
+ assert.equal(await theme(),'dark');await settings();assert.equal(await feedback.isChecked(),false);
+ await p.locator('#next').click();assert.equal(await p.evaluate(()=>hapticCalls.length),0);await p.locator('#prev').click();
+ await settings();await choice.selectOption('light');assert.equal(await theme(),'light');await noOverflow(p);
+ assert.equal(await p.locator('html').evaluate(el=>getComputedStyle(el).colorScheme),'light');
+ assert.equal(await p.locator('meta[name=theme-color]').getAttribute('content'),'#edf3fa');
+ await p.locator('#appearancePanel summary').click();await p.evaluate(()=>scrollTo(0,0));await capture(p,name+'-'+width+'-light-month');
+ for(const m of ['day','week','year','month']){await p.locator('[data-mode='+m+']').click();await waitModeCapsule(p);await noOverflow(p);await filterTextFits(p)}
+ await p.locator('#jump').click();const wheel=await p.locator('.date-wheels').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,selected:getComputedStyle(el.querySelector('[data-current=true]')).color,height:el.getBoundingClientRect().height}));assert.deepEqual(wheel,{bg:'rgb(229, 237, 246)',selected:'rgb(20, 40, 63)',height:102});await chooseWheel(p,'Day',10);await capture(p,name+'-'+width+'-light-wheel');await p.locator('#closeJump').click();await p.locator('#dateDialog').waitFor({state:'hidden'});
+ await p.locator('#add').click();await p.locator('#title').fill('Событие в светлой теме');await p.locator('#allDay').check();await capture(p,name+'-'+width+'-light-editor');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),1);
+ await settings();await feedback.check();await p.locator('#appearancePanel summary').click();await p.locator('#next').click();assert.deepEqual(await p.evaluate(()=>hapticCalls),[8]);await p.waitForTimeout(100);await p.locator('#prev').click();assert.deepEqual(await p.evaluate(()=>hapticCalls),[8,8]);
+ await p.reload();await waitReady(p);assert.equal(await theme(),'light');assert.equal(await p.locator('.event').count(),1);await settings();assert.equal(await feedback.isChecked(),true);
+ await choice.selectOption('system');assert.equal(await theme(),'dark');await p.emulateMedia({colorScheme:'light'});await p.waitForFunction(()=>document.documentElement.dataset.theme==='light');assert.equal(await choice.inputValue(),'system');
+ const other=await ctx.newPage();await other.emulateMedia({colorScheme:'light'});await other.goto(url);await waitReady(other);assert.equal(await other.locator('html').getAttribute('data-theme'),'light');await settings();await choice.selectOption('dark');await other.waitForFunction(()=>document.documentElement.dataset.theme==='dark');assert.equal(await theme(),'dark');assert.equal(await p.locator('.event').count(),1);await other.close();
+ await feedback.uncheck();await p.locator('#appearancePanel summary').click();await p.locator('#next').click();assert.equal(await p.evaluate(()=>hapticCalls.length),0);await p.locator('#prev').click();
+ assert.deepEqual(errors,[]);await ctx.close();
+ const fallback=await browser.newContext({viewport:{width,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block'});
+ await fallback.addInitScript(()=>{Object.defineProperty(navigator,'vibrate',{configurable:true,value:undefined});localStorage.setItem('g-calendar.appearance.v1','{invalid')});
+ const f=await fallback.newPage();await f.goto(url);await waitReady(f);assert.equal(await f.locator('html').getAttribute('data-theme'),'dark');await f.locator('#appearancePanel summary').click();assert.equal(await f.locator('#hapticChoice').isDisabled(),true);assert.match(await f.locator('#hapticNote').textContent(),/не предоставляет/);await f.locator('#themeChoice').selectOption('light');assert.equal(await f.locator('html').getAttribute('data-theme'),'light');await fallback.close();
+ console.log('PASS appearance',name,width,'dark, light, system, persistence, cross-tab, data, modal, opt-in mocked vibration, unsupported fallback');
+ }finally{await browser.close()}
+}
 async function exercise(engine,name,width){root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
- try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.3');assert.equal(await p.locator('#openData').count(),0);
+ try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.5.4');assert.equal(await p.locator('#openData').count(),0);
  for(const [mode,count,label] of [['month',42,'Предыдущий месяц'],['week',7,'Предыдущая неделя'],['day',1,'Предыдущий день'],['year',12,'Предыдущий год']]){await p.locator('[data-mode='+mode+']').click();assert.equal(await p.locator('#grid button').count(),count);assert.equal(await p.locator('#prev').getAttribute('aria-label'),label);await noOverflow(p);await filterTextFits(p);if(mode==='week')assert.match((await p.locator('#month').textContent()).replace(/\s+/gu,' '),/^7–13 дек\. 2026 г\.$/u);if(mode==='year')assert.equal(await p.locator('.mini small').first().evaluate(el=>getComputedStyle(el).textTransform),'none');await waitModeCapsule(p);await capture(p,name+'-'+width+'-'+mode);}
  await testLiquidCapsule(p,name,width);
  await testPeriodGestures(p,name,width);
@@ -232,11 +261,13 @@ async function dataRegression(engine,name){
  }finally{await browser.close()}
 }
 try{
- root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.2-month');await p.locator('#jump').click();await capture(p,'before-0.5.2-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.2-editor');await ctx.close()}finally{await b.close()}
+ root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.3-month');await p.locator('#jump').click();await capture(p,'before-0.5.3-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.3-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
+ for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await appearanceRegression(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])await dataRegression(engine,name);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){for(const width of [320,393,430])await sheetRegression(engine,name,width);await sheetRegression(engine,name,393,'reduce')}
  root=before;const b2=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b2.newContext({ignoreHTTPSErrors:true,viewport:{width:393,height:852}});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:30000});await setDate(p);await p.locator('#add').click();await p.locator('#title').fill('Сохранить при обновлении');await p.locator('#allDay').check();await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});
+ await p.evaluate(()=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme:'light',haptic:false})));
  await p.locator('#add').click();await p.locator('#title').fill('Незавершённый черновик');root=after;
  // Simulate interrupted deployment: a required module returns 503.
  failAsset=true;const failureDeadline=Date.now()+45000;
@@ -244,12 +275,12 @@ try{
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
  while(failedRequests===0&&Date.now()<failureDeadline)await delay(100);
  assert.ok(failedRequests>0,'failed asset was actually requested');
- await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.5.3')},{},{timeout:45000});
- assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.2')&&!k.includes('g-calendar-web-0.5.3')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.2');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.5.4')},{},{timeout:45000});
+ assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.3')&&!k.includes('g-calendar-web-0.5.4')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.3');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
  failAsset=false;
  // A second tab must block activation even after the first editor closes.
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await p.bringToFront();
- await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.2');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
- p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.2');await other.close();await p.bringToFront();
- console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.5.3',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.3')&&!k.includes('g-calendar-web-0.5.2')}));console.log('PASS update 0.5.2 -> 0.5.3, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
+ await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.3');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.3');await other.close();await p.bringToFront();
+ console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.5.4',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.4')&&!k.includes('g-calendar-web-0.5.3')}));console.log('PASS update 0.5.3 -> 0.5.4, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
 }finally{await new Promise(r=>server.close(r))}
