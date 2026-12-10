@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateEvent,decodeEvents,encodeEvents,occursOn,eventsFor,monthEventCounts,shiftDay,timeline} from '../calendar/core.mjs';
+import {validateEvent,decodeEvents,encodeEvents,occursOn,eventsFor,monthEventCounts,shiftDay,timeline,searchEvents} from '../calendar/core.mjs';
 import {dayMarkers, draftSignature} from '../calendar/ui.mjs';
 import {validateState,nextState,undoState} from '../calendar/storage.mjs';
 import {makeBackup,readBackup,mergeBackup} from '../calendar/backup.mjs';
@@ -19,3 +19,13 @@ test('extended backups v3 roundtrip and old formats reject extended fields',()=>
 test('schema2 migration atomic, old schema rejects extended and downgrade never happens',()=>{const old=state([e()]),x=e({repeat:'daily'}),next=nextState(old,0,[x],true);assert.equal(next.schema,2);assert.equal(next.revision,1);assert.deepEqual(next.rollback,old.events);assert.deepEqual(validateState(next),next);assert.throws(()=>validateState({...next,schema:1}));assert.throws(()=>nextState(next,0,[]));const undo=undoState(next,1);assert.equal(undo.schema,2);assert.deepEqual(undo.events,old.events);assert.equal(undo.rollback,null);assert.equal(nextState(undo,2,[]).schema,2)});
 test('extended draft changes are detected',()=>{const x={title:'a',date:'2026-12-09',allDay:true,note:'',category:'general',repeat:'none',endDate:'',repeatUntil:''};for(const patch of [{repeat:'daily'},{endDate:'2026-12-11'},{repeatUntil:'2027-01-01'}])assert.notEqual(draftSignature(x),draftSignature({...x,...patch}))});
 test('long-running daily series remains one object; bounded year counting',()=>{const x=e({date:'1900-01-01',repeat:'daily'});assert.equal(JSON.parse(encodeEvents([x])).events.length,1);assert.equal([...monthEventCounts([x],9999).values()].reduce((a,b)=>a+b,0),365)});
+
+test('category must be a string; malformed imports and stored states fail closed',()=>{
+ const good=e({category:'work'});assert.deepEqual(searchEvents([good],'','work'),[good]);
+ for(const category of [['work'],['general'],{},null,1,true,'__proto__','constructor']){
+  const bad={...good,category};assert.throws(()=>validateEvent(bad));
+  for(const version of [1,2,3]){const data={version,events:[bad]};assert.throws(()=>decodeEvents(JSON.stringify(data)));assert.throws(()=>readBackup(JSON.stringify({format:'g-calendar-backup',version:1,createdAt:'2026-12-10T00:00:00.000Z',data})))}
+  const original=state([good]);const before=JSON.stringify(original);assert.throws(()=>nextState(original,0,[bad],true));assert.equal(JSON.stringify(original),before);assert.throws(()=>validateState({...original,events:[bad]}));assert.throws(()=>validateState({...original,schema:2,rollback:[bad]}));
+ }
+ assert.equal(validateEvent({...good,category:undefined}).category,'general');
+});

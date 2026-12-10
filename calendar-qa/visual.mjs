@@ -314,6 +314,15 @@ async function dataRegression(engine,name){
  const extraBytes=Buffer.from(JSON.stringify(extra));await importRaw('merge',extraBytes);await status('Копия восстановлена');assert.equal(await p.locator('.event').count(),3);
  await importRaw('merge',extraBytes);await p.waitForFunction(()=>!document.querySelector('#add').disabled);assert.equal(await p.locator('.event').count(),3);
  const conflict={...extra,data:{version:2,events:[{...extra.data.events[0],title:'Конфликт'}]}};await p.locator('#importBackup').setInputFiles({name:'conflict.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(conflict))});await status('Конфликт ID');assert.equal(await p.locator('.event').count(),3);
+ const previousStorage=await p.locator('#storageInfo').textContent(),badCategory={...extra,data:{version:3,events:[{...extra.data.events[0],id:'bad-category',category:['work']}]}};
+ for(const importMode of ['replace','merge']){
+  await p.locator('#importMode').selectOption(importMode);
+  const onUnexpectedDialog=d=>{void d.dismiss();};let prompts=0;const countPrompt=d=>{prompts++;onUnexpectedDialog(d)};p.on('dialog',countPrompt);
+  await p.locator('#importBackup').setInputFiles({name:'invalid-category.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(badCategory))});
+  await status('Импорт отменён');await p.waitForFunction(()=>!document.querySelector('#add').disabled);
+  p.off('dialog',countPrompt);assert.equal(prompts,0,'invalid import must be rejected before confirmation');assert.equal(await p.locator('.event').count(),3);assert.equal(await p.locator('#storageInfo').textContent(),previousStorage);assert.match(await p.locator('#status').textContent(),/Некорректная категория|Повреждён формат/);
+ }
+ console.log('PASS invalid category import protection',name);
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await setDate(other);assert.equal(await other.locator('.event').count(),3);
  await p.bringToFront();await p.locator('#add').click();await p.locator('#title').fill('Незавершённый черновик');
  await other.bringToFront();await create(other,'Из другой вкладки');assert.equal(await other.locator('.event').count(),4);await p.bringToFront();

@@ -16,7 +16,7 @@ export function validateEvent(e){
  const title=typeof e.title==="string"?e.title.trim():"";if(!title||title.length>160)throw Error("Введи название (до 160 символов)");
  if(!validDate(e.date))throw Error("Некорректная дата");
  const allDay=e.allDay===undefined?false:e.allDay,category=e.category===undefined?"general":e.category;
- if(typeof allDay!=="boolean"||!Object.hasOwn(CATEGORIES,category))throw Error("Некорректная категория или тип события");
+ if(typeof allDay!=="boolean"||typeof category!=="string"||!Object.hasOwn(CATEGORIES,category))throw Error("Некорректная категория или тип события");
  if(!allDay&&(!timeOK(e.start)||!timeOK(e.end)||e.end<=e.start))throw Error("Окончание должно быть позже начала в пределах одного дня");
  if(typeof e.note!=="string"||e.note.length>1000)throw Error("Заметка слишком длинная");
  const repeat=e.repeat===undefined?"none":e.repeat,endDate=e.endDate===undefined?e.date:e.endDate,until=e.repeatUntil===undefined?null:e.repeatUntil;
@@ -34,7 +34,7 @@ export const isExtendedEvent=e=>!!(e.repeat||e.endDate||e.repeatUntil);
 export function decodeEvents(raw){
  if(raw===null)return [];const v=JSON.parse(raw);
  if(!v||![1,2,3].includes(v.version)||!Array.isArray(v.events))throw Error("Неизвестный формат данных");
- const a=v.events.map(e=>{if(v.version>=2&&(typeof e?.allDay!=="boolean"||!Object.hasOwn(CATEGORIES,e?.category)))throw Error("Повреждён формат событий");const n=validateEvent(e);if(v.version<3&&isExtendedEvent(n))throw Error("Расширенное событие требует формат v3");return n});
+ const a=v.events.map(e=>{if(v.version>=2&&(typeof e?.allDay!=="boolean"||typeof e?.category!=="string"||!Object.hasOwn(CATEGORIES,e.category)))throw Error("Повреждён формат событий");const n=validateEvent(e);if(v.version<3&&isExtendedEvent(n))throw Error("Расширенное событие требует формат v3");return n});
  if(new Set(a.map(e=>e.id)).size!==a.length)throw Error("Повторяющиеся ID");return a;
 }
 export function encodeEvents(events){const a=events.map(validateEvent),raw=JSON.stringify({version:a.some(isExtendedEvent)?3:2,events:a});decodeEvents(raw);return raw}
