@@ -38,3 +38,5 @@ test('validated snapshot uses read-only endpoints and detects race',async()=>{
  let k=0;await assert.rejects(readSnapshot(async path=>{const z=await get(path);if(path.endsWith('/actions/runs/123')&&++k===2)return {...z,run_attempt:2};return z},runId,sha,s.diagnoses),/Run changed/);
  let r=0;await assert.rejects(readSnapshot(async path=>{const z=await get(path);if(path.includes('/git/ref/heads/')&&++r===2)return {object:{sha:other}};return z},runId,sha,s.diagnoses),/Branch changed/);
 });
+
+test('locked browser image workflow retains reviewed retry graph and attempt evidence contract',()=>{const s=fixture(['success','success','failure']);s.workflowSha='bf4b0fa8cc9a7d87a02747a9939ea9c5e816b37a';add(s,artifact('calendar-0.6.0-rehearsal-evidence'));const p=planRetry(s);assert.equal(p.action,'rerun-job');assert.deepEqual(p.scheduledJobs,['release']);assert.deepEqual(p.retainSuccessfulJobs,['unit','package']);add(s,artifact('calendar-0.6.0-rehearsal-evidence-attempt-2'));assert.equal(action(s),'diagnose')});
