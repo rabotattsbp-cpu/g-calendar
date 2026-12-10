@@ -38,3 +38,5 @@ test('validated snapshot uses read-only endpoints and detects race',async()=>{
  let k=0;await assert.rejects(readSnapshot(async path=>{const z=await get(path);if(path.endsWith('/actions/runs/123')&&++k===2)return {...z,run_attempt:2};return z},runId,sha,s.diagnoses),/Run changed/);
  let r=0;await assert.rejects(readSnapshot(async path=>{const z=await get(path);if(path.includes('/git/ref/heads/')&&++r===2)return {object:{sha:other}};return z},runId,sha,s.diagnoses),/Branch changed/);
 });
+
+test('UI refresh workflow retains reviewed job graph and retry protections',()=>{const s=fixture(['success','success','failure']);s.workflowSha='4921707c7fdda494341d99cd659584cdba0c7e3e';assert.equal(WORKFLOW_SHAS[s.workflowSha],true);assert.equal(action(s),'rerun-job');assert.deepEqual(planRetry(s).scheduledJobs,['release'])});

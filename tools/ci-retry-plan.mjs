@@ -7,7 +7,8 @@ export const REPO='rabotattsbp-cpu/g-calendar';
 export const WORKFLOW='.github/workflows/release-rehearsal.yml';
 export const WORKFLOW_SHAS=Object.freeze({
   '05cbc5c8a82526c00ac7c553d41e7cd515ca2fef':false,
-  '9d4e088b108244f94db234c507224a31f2afd7c0':true
+  '9d4e088b108244f94db234c507224a31f2afd7c0':true,
+  '4921707c7fdda494341d99cd659584cdba0c7e3e':true
 });
 export const JOBS=Object.freeze({
   unit:'Syntax, package adversarial and event regression',
