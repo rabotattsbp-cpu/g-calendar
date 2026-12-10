@@ -69,6 +69,7 @@ async function testImmediateCapsule(p,name,width){
  const style=await target.evaluate(el=>{const s=getComputedStyle(el);return {background:s.backgroundColor,filter:s.filter,shadow:s.boxShadow,tap:s.webkitTapHighlightColor}});
  assert.deepEqual(style,{background:'rgba(0, 0, 0, 0)',filter:'none',shadow:'none',tap:'rgba(0, 0, 0, 0)'});
  await p.waitForFunction(left=>Math.abs(parseFloat(getComputedStyle(document.querySelector('#modes'),'::before').left)-left)>2,before.left,{timeout:1000});
+ await capture(p,name+'-'+width+'-'+await p.locator('html').getAttribute('data-theme')+'-capsule-held');
  await p.mouse.up();assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'week');await waitModeCapsule(p);
  const month=p.locator('[data-mode=month]'),m=await month.boundingBox();await p.mouse.move(m.x+m.width/2,m.y+m.height/2);await p.mouse.down();assert.equal(await p.locator('#modes').getAttribute('data-selected-index'),'2');await p.mouse.move(m.x+m.width/2,m.y+m.height+30);await p.mouse.up();await waitModeCapsule(p);assert.equal(await p.locator('#modes [aria-pressed=true]').getAttribute('data-mode'),'week');
  // Synthetic touch cancellation exercises the actual pointer handler; no hardware claim.
@@ -84,7 +85,7 @@ async function testEditorRefinement(p,name,width){
  const geometry=await chips.evaluateAll(els=>{const p=els[0].parentElement.getBoundingClientRect(),ctx=document.createElement('canvas').getContext('2d');return {parent:p.width,left:p.left,right:p.right,items:els.map(el=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el);ctx.font=s.font;return {x:b.x,right:b.right,y:b.y,width:b.width,height:b.height,text:ctx.measureText(el.textContent).width,available:el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),border:s.borderTopColor,pressed:el.getAttribute('aria-pressed')}})}});
  const items=geometry.items;assert.equal(items.length,5);assert.ok(Math.abs(items[0].x-geometry.left)<1&&Math.abs(items[4].right-geometry.right)<1,JSON.stringify(geometry));
  for(const item of items){assert.ok(item.height>=44&&Math.abs(item.y-items[0].y)<1&&Math.abs(item.width-items[0].width)<1&&item.available>=item.text,JSON.stringify(geometry));if(item.pressed==='false')assert.equal(item.border,'rgba(0, 0, 0, 0)')}
- await chips.nth(1).click();assert.equal(await p.locator('#category').inputValue(),'work');assert.equal(await chips.nth(1).getAttribute('aria-pressed'),'true');assert.notEqual(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)');await chips.nth(0).click();
+ await chips.nth(1).click();assert.equal(await p.locator('#category').inputValue(),'work');assert.equal(await chips.nth(1).getAttribute('aria-pressed'),'true');assert.notEqual(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)');assert.equal(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),await chips.nth(1).evaluate(el=>getComputedStyle(el).color),'selected outline immediately matches category color');assert.equal(await chips.nth(0).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)','previous category loses outline immediately');await chips.nth(0).click();assert.equal(await chips.nth(0).evaluate(el=>getComputedStyle(el).borderTopColor),await chips.nth(0).evaluate(el=>getComputedStyle(el).color));assert.equal(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)');
  await capture(p,name+'-'+width+'-'+await p.locator('html').getAttribute('data-theme')+'-refined-editor');
  console.log('PASS refined editor',name,width,await p.locator('html').getAttribute('data-theme'));
 }
@@ -228,7 +229,7 @@ async function sheetRegression(engine,name,width,reducedMotion='no-preference'){
  assert.equal(await p.locator('main').evaluate(x=>x.inert),true);
  assert.equal(await p.locator('#editor').evaluate(x=>x.matches(':modal')),true);
  assert.equal(await p.locator('body').evaluate(x=>getComputedStyle(x).overflow),'hidden');
- assert.ok((await handle.boundingBox()).height>=44);
+ const handleBox=await handle.boundingBox();assert.ok(handleBox.height>=44,JSON.stringify(handleBox));assert.equal(await handle.evaluate(el=>getComputedStyle(el).minHeight),'48px');
  await handle.focus();
  assert.equal(await handle.evaluate(x=>getComputedStyle(x).outlineStyle),'none');
  assert.equal(await handle.evaluate(x=>getComputedStyle(x).borderTopWidth),'0px');

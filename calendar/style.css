@@ -219,8 +219,14 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 }
 #editor .switch-row,:root[data-theme=light] #editor .switch-row{background:transparent;border:0;border-radius:0;padding:4px 0;box-shadow:none;min-height:44px}
 #editor .category-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;width:100%}
-#editor .category-chip{min-width:0;width:100%;max-width:none;padding:5px 1px;font-size:clamp(10px,2.85vw,12px);white-space:nowrap;line-height:1.2;border:1px solid transparent;background:#1a2c43;box-shadow:none;-webkit-tap-highlight-color:transparent}
+#editor .category-chip{min-width:0;width:100%;max-width:none;padding:5px 1px;font-size:clamp(10px,2.85vw,12px);white-space:nowrap;line-height:1.2;border:1px solid transparent;background:#1a2c43;box-shadow:none;-webkit-tap-highlight-color:transparent;transition:none}
 #editor .category-chip[aria-pressed=true]{border-color:var(--event-color);background:#263b53}
 :root[data-theme=light] #editor .category-chip{background:#e2edf8}
 :root[data-theme=light] #editor .category-chip[aria-pressed=true]{background:#dceaf7;border-color:var(--event-color)}
 @media(max-width:350px){#editor .category-choices{gap:3px}#editor .category-chip{font-size:10px;padding-inline:0}}
+
+/* Immediate selection outline, without an invisible first frame. Only background may ease. */
+@media(prefers-reduced-motion:no-preference){#editor .category-chip{transition:background-color 120ms ease-out}}
+/* Keep the visible handle at the same center; four extra CSS px provide touch target margin. */
+#editor #sheetHandle{height:48px;min-height:48px;margin:-12px auto -2px}
+@media(max-width:480px){#editor #sheetHandle{margin:-12px auto -5px}}
