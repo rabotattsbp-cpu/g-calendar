@@ -26,5 +26,3 @@ jobs:
           node tools/package-release.mjs 0.4.7 /tmp/g-calendar-release-b
           diff -r /tmp/g-calendar-release-a /tmp/g-calendar-release-b
           diff -r calendar /tmp/g-calendar-release-a/calendar
-      - name: Repeat adversarial checks
-        run: node --test tests/release-package.test.mjs

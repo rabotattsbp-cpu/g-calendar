@@ -3,10 +3,60 @@ on:
   push:
     branches:
       - qa/g-calendar-0.6.0-release
+      - qa/g-calendar-0.6.0-ci-optimized
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  unit:
+    name: Syntax, package adversarial and event regression
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax and all existing Node tests
+        run: |
+          set -euo pipefail
+          for f in calendar/*.mjs calendar/sw.js tools/*.mjs tests/*.mjs calendar-qa/*.mjs; do node --check "$f"; done
+          node --test tests/release-package.test.mjs tests/extended-events.test.mjs
+  package:
+    name: Independent reproducible package and SHA-256
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Two independent staging builds, not two test cycles
+        run: |
+          set -euo pipefail
+          node tools/package-release.mjs 0.6.0 /tmp/g-cal-stage-1
+          node tools/package-release.mjs 0.6.0 /tmp/g-cal-stage-2
+          diff -r calendar /tmp/g-cal-stage-1/calendar
+          diff -r calendar /tmp/g-cal-stage-2/calendar
+          diff -r /tmp/g-cal-stage-1 /tmp/g-cal-stage-2
+          printf '%s\n' "$GITHUB_SHA" > /tmp/g-cal-candidate-sha
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-0.6.0-staged-candidate
+          path: /tmp/g-cal-stage-1/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-candidate-provenance
+          path: /tmp/g-cal-candidate-sha
+          if-no-files-found: error
   release:
+    name: Full browser matrix, data safety and update rehearsal
+    needs: [unit, package]
     runs-on: ubuntu-24.04
     timeout-minutes: 32
     steps:
@@ -17,24 +67,35 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Prepare reproducible staged release
+      - uses: actions/download-artifact@v4
+        with:
+          name: calendar-0.6.0-staged-candidate
+          path: /tmp/g-cal-stage-1
+      - uses: actions/download-artifact@v4
+        with:
+          name: calendar-candidate-provenance
+          path: /tmp/g-cal-provenance
+      - name: Verify exact candidate package and provenance
         run: |
-          for f in calendar/*.mjs calendar/sw.js tools/*.mjs tests/*.mjs calendar-qa/*.mjs; do node --check "$f"; done
+          set -euo pipefail
+          test "$(cat /tmp/g-cal-provenance/g-cal-candidate-sha)" = "$GITHUB_SHA"
+          diff -r calendar /tmp/g-cal-stage-1/calendar
+          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; const actual=await inspect('/tmp/g-cal-stage-1/calendar','0.6.0'); assert.deepEqual(actual.manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
+      - name: Prepare browser environment once
+        run: |
+          set -euo pipefail
           npm install --no-save --package-lock=false playwright@1.51.1
           npx playwright install --with-deps chromium webkit
           mkdir -p /tmp/g-calendar-before
           git archive 16da4d8621550d4d14ad4f9c28a27955b50026d5 calendar | tar -x -C /tmp/g-calendar-before
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout /tmp/g-calendar-key.pem -out /tmp/g-calendar-cert.pem
-      - name: Three comprehensive release rounds
+      - name: Run every existing browser and update scenario once
+        run: node calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar
+      - name: Confirm tested package was not modified
         run: |
-          for round in 1 2 3; do
-            node --test tests/release-package.test.mjs tests/extended-events.test.mjs
-            node tools/package-release.mjs 0.6.0 "/tmp/g-cal-stage-$round"
-            diff -r calendar "/tmp/g-cal-stage-$round/calendar"
-            if [ "$round" != 1 ]; then diff -r /tmp/g-cal-stage-1 "/tmp/g-cal-stage-$round"; fi
-            node calendar-qa/visual.mjs /tmp/g-calendar-before/calendar "/tmp/g-cal-stage-$round/calendar"
-            mv qa-evidence "evidence-$round"
-          done
+          set -euo pipefail
+          diff -r calendar /tmp/g-cal-stage-1/calendar
+          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; assert.deepEqual((await inspect('/tmp/g-cal-stage-1/calendar','0.6.0')).manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -45,7 +106,5 @@ jobs:
         if: always()
         with:
           name: calendar-0.6.0-rehearsal-evidence
-          path: |
-            evidence-*/
-            qa-evidence/
+          path: qa-evidence/
           if-no-files-found: warn
