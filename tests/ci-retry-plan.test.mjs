@@ -40,3 +40,5 @@ test('validated snapshot uses read-only endpoints and detects race',async()=>{
 });
 
 test('locked browser image workflow retains reviewed retry graph and attempt evidence contract',()=>{const s=fixture(['success','success','failure']);s.workflowSha='bf4b0fa8cc9a7d87a02747a9939ea9c5e816b37a';add(s,artifact('calendar-0.6.0-rehearsal-evidence'));const p=planRetry(s);assert.equal(p.action,'rerun-job');assert.deepEqual(p.scheduledJobs,['release']);assert.deepEqual(p.retainSuccessfulJobs,['unit','package']);add(s,artifact('calendar-0.6.0-rehearsal-evidence-attempt-2'));assert.equal(action(s),'diagnose')});
+
+test('isolated internal browser network workflow retains reviewed retry graph',()=>{const s=fixture(['success','success','failure']);s.workflowSha='6f924e35ab05cf05df89228f40a9497734c53e91';add(s,artifact('calendar-0.6.0-rehearsal-evidence'));const p=planRetry(s);assert.equal(p.action,'rerun-job');assert.deepEqual(p.scheduledJobs,['release']);assert.deepEqual(p.retainSuccessfulJobs,['unit','package']);add(s,artifact('calendar-0.6.0-rehearsal-evidence-attempt-2'));assert.equal(action(s),'diagnose')});

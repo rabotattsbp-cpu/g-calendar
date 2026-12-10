@@ -98,8 +98,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p qa-evidence
+          network="g-calendar-qa-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker network create --driver bridge --internal "$network"
+          trap 'docker network rm "$network" >/dev/null' EXIT
+          test "$(docker network inspect "$network" --format '{{.Internal}}')" = true
           docker run --rm --init --pull never --platform linux/amd64 \
-            --network none --cap-drop ALL --security-opt no-new-privileges \
+            --network "$network" --cap-drop ALL --security-opt no-new-privileges \
             --user "$(id -u):$(id -g)" --shm-size=1g --workdir /work \
             --env HOME=/tmp --env LANG=C.UTF-8 --env PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
             --mount "type=bind,src=$GITHUB_WORKSPACE/calendar-qa,dst=/work/calendar-qa,readonly" \
