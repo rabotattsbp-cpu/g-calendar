@@ -1,0 +1,39 @@
+name: G Calendar 0.6.0 independent recovery archive
+on:
+  push:
+    branches:
+      - backup/g-calendar-0.6.0-recovery
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8a76b2f927a4fed6052afe6f9b5e7fe2b8172938
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Export allowlisted exact tested source and previous release
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "8a76b2f927a4fed6052afe6f9b5e7fe2b8172938"
+          mkdir -p /tmp/recovery/source /tmp/recovery/previous
+          git archive HEAD calendar calendar-qa tests tools .github/workflows/release-rehearsal.yml | tar -xf - -C /tmp/recovery/source
+          git archive 16da4d8621550d4d14ad4f9c28a27955b50026d5 calendar | tar -xf - -C /tmp/recovery/previous
+          node tools/package-release.mjs 0.6.0 /tmp/recovery/build
+          diff -r calendar /tmp/recovery/build/calendar
+          printf '%s\n' "$(git rev-parse HEAD)" > /tmp/recovery/TESTED_COMMIT.txt
+          cd /tmp/recovery
+          find source previous build -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-0.6.0-independent-recovery
+          path: /tmp/recovery/
+          include-hidden-files: true
+          if-no-files-found: error
