@@ -145,6 +145,25 @@ async function appearanceRegression(engine,name,width){
  const pearl=await p.evaluate(()=>{const s=getComputedStyle(document.documentElement),read=sel=>getComputedStyle(document.querySelector(sel));return {tokens:['--bg','--panel','--accent','--white'].map(k=>s.getPropertyValue(k).trim().toUpperCase()),body:read('body').color,panel:read('.panel').backgroundImage,primary:read('#add').backgroundImage,capsule:getComputedStyle(document.querySelector('#modes'),'::before').backgroundImage,search:read('#search').backgroundColor,day:read('.day[aria-pressed=true]').backgroundImage}});
  assert.deepEqual(pearl.tokens,['#EFF4F9','#FFFFFF','#A4C9E9','#152D45']);assert.equal(pearl.body,'rgb(21, 45, 69)');assert.equal(pearl.search,'rgb(255, 255, 255)');for(const image of [pearl.panel,pearl.primary,pearl.capsule,pearl.day])assert.match(image,/linear-gradient/);assert.match(pearl.primary,/164, 201, 233/);assert.match(pearl.day,/164, 201, 233/);
  console.log('PASS Arctic Pearl palette',name,width);
+ // Theme changes can animate box-shadow; wait for the intended computed style, not an arbitrary delay.
+ await p.waitForFunction(()=>['#prev','#next','#modes'].every(sel=>{const shadow=getComputedStyle(document.querySelector(sel),sel==='#modes'?'::before':null).boxShadow;return shadow.includes('117, 139, 162')&&shadow.includes('166, 190, 211')&&shadow.includes('0px -1px 0px')&&shadow.includes(sel==='#modes'?'0px 3px 8px':'0px 4px 9px')}),{},{timeout:3000});
+ const navContrast=await p.evaluate(()=>{
+  const style=(sel,pseudo)=>getComputedStyle(document.querySelector(sel),pseudo);
+  const lum=rgb=>{const c=rgb.map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+  const ratio=(a,b)=>{const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05)};
+  const rgb=str=>[...str.matchAll(/rgb\(\s*(\d+),\s*(\d+),\s*(\d+)\)/g)].map(m=>m.slice(1).map(Number));
+  const lowerEdge=[117,139,162],lightOutline=[166,190,211],outer=[[229,239,247],[242,247,252],[255,255,255]];
+  const mode=style('#modes','::before'),prev=style('#prev'),next=style('#next');
+  const label=rgb(style('#modes [aria-pressed=true]').color)[0],arrow=rgb(prev.color)[0];
+  return {capsule:mode.backgroundImage,prev:prev.backgroundImage,next:next.backgroundImage,shadows:[mode.boxShadow,prev.boxShadow,next.boxShadow],edge:Math.min(...outer.map(c=>ratio(lowerEdge,c))),outline:Math.min(...outer.map(c=>ratio(lightOutline,c))),label:Math.min(...rgb(mode.backgroundImage).map(c=>ratio(label,c))),arrow:Math.min(...rgb(prev.backgroundImage).map(c=>ratio(arrow,c))),targets:['#prev','#next','#modes [aria-pressed=true]'].map(sel=>{const b=document.querySelector(sel).getBoundingClientRect();return [b.width,b.height]})};
+ });
+ assert.match(navContrast.capsule,/216, 233, 247/);assert.match(navContrast.capsule,/164, 201, 233/);
+ assert.equal(navContrast.prev,navContrast.next);assert.match(navContrast.prev,/220, 235, 247/);assert.match(navContrast.prev,/177, 208, 234/);
+ for(const shadow of navContrast.shadows){assert.match(shadow,/rgba?\(117, 139, 162(?:, 1)?\) 0px -1px 0px 0px inset/);assert.match(shadow,/rgba?\(166, 190, 211(?:, 1)?\) 0px 0px 0px 1px inset/);assert.match(shadow,/49, 93, 128/);assert.match(shadow,/0px 3px 8px|0px 4px 9px/)}
+ assert.ok(navContrast.edge>=3,JSON.stringify(navContrast));assert.ok(navContrast.outline<navContrast.edge&&navContrast.outline>1,JSON.stringify(navContrast));assert.ok(navContrast.label>=4.5,JSON.stringify(navContrast));assert.ok(navContrast.arrow>=3,JSON.stringify(navContrast));
+ for(const [w,h] of navContrast.targets)assert.ok(w>=44&&h>=44);
+ console.log('PASS light navigation contrast',name,width,JSON.stringify(navContrast));
+
  await p.locator('#appearancePanel summary').click();await p.evaluate(()=>scrollTo(0,0));await capture(p,name+'-'+width+'-light-month');await testImmediateCapsule(p,name,width);
  for(const m of ['day','week','year','month']){await p.locator('[data-mode='+m+']').click();await waitModeCapsule(p);await noOverflow(p);await filterTextFits(p)}
  await p.locator('#jump').click();const wheel=await p.locator('.date-wheels').evaluate(el=>({bg:getComputedStyle(el).backgroundColor,selected:getComputedStyle(el.querySelector('[data-current=true]')).color,height:el.getBoundingClientRect().height}));assert.deepEqual(wheel,{bg:'rgb(234, 242, 249)',selected:'rgb(21, 45, 69)',height:102});await chooseWheel(p,'Day',10);await capture(p,name+'-'+width+'-light-wheel');await p.locator('#closeJump').click();await p.locator('#dateDialog').waitFor({state:'hidden'});
@@ -162,7 +181,7 @@ async function appearanceRegression(engine,name,width){
  }finally{await browser.close()}
 }
 async function exercise(engine,name,width){root=after;const browser=await engine.launch(name==='chromium'?{args:['--ignore-certificate-errors']}:{});
- try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.6.0');assert.equal(await p.locator('#openData').count(),0);
+ try{const ctx=await browser.newContext({viewport:{width,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,locale:'ru-RU',serviceWorkers:'block'});const p=await ctx.newPage();const errors=[];p.on('pageerror',e=>errors.push(String(e)));await p.goto(url);await waitReady(p);await setDate(p);assert.equal(await p.locator('.version-label').textContent(),'0.6.0+1');assert.equal(await p.locator('#openData').count(),0);
  for(const [mode,count,label] of [['month',42,'Предыдущий месяц'],['week',7,'Предыдущая неделя'],['day',1,'Предыдущий день'],['year',12,'Предыдущий год']]){await p.locator('[data-mode='+mode+']').click();assert.equal(await p.locator('#grid button').count(),count);assert.equal(await p.locator('#prev').getAttribute('aria-label'),label);await noOverflow(p);await filterTextFits(p);if(mode==='week')assert.match((await p.locator('#month').textContent()).replace(/\s+/gu,' '),/^7–13 дек\. 2026 г\.$/u);if(mode==='year')assert.equal(await p.locator('.mini small').first().evaluate(el=>getComputedStyle(el).textTransform),'none');await waitModeCapsule(p);await capture(p,name+'-'+width+'-'+mode);}
  await testLiquidCapsule(p,name,width);
  await testImmediateCapsule(p,name,width);
@@ -334,13 +353,33 @@ async function dataRegression(engine,name){
  console.log('PASS data regression',name,'legacy migration, export, replace, undo across reload, merge, duplicate and conflict protection, cross-tab draft, corrupt legacy');
  }finally{await browser.close()}
 }
+async function contrastEvidence(){
+ const baseline=process.argv[4];if(!baseline)return;
+ const browser=await chromium.launch({args:['--ignore-certificate-errors']});
+ try{
+  const result=[];
+  for(const [label,dir] of [['before',resolve(baseline)],['after',after]]){
+   root=dir;
+   const ctx=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU',reducedMotion:'reduce'});
+   await ctx.addInitScript(()=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme:'light',haptic:false})));
+   const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p,'2026-12-10');await p.locator('[data-mode=month]').click();await waitModeCapsule(p);
+   await p.evaluate(()=>scrollTo(0,0));await p.evaluate(()=>document.fonts.ready);
+   const layout=await p.evaluate(()=>['#prev','#next','#modes','#modes [aria-pressed=true]','#grid','#add'].map(sel=>{const b=document.querySelector(sel).getBoundingClientRect();return [b.x,b.y,b.width,b.height]}));
+   result.push(layout);await p.screenshot({path:'qa-evidence/contrast-'+label+'-393.png'});await ctx.close();
+  }
+  assert.deepEqual(result[0],result[1],'navigation contrast must not change geometry');
+  console.log('PASS equal geometry and comparable 393px light screenshots');
+ }finally{await browser.close();root=after}
+}
 try{
+ await contrastEvidence();
  root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.4-month');await p.locator('#jump').click();await capture(p,'before-0.5.4-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.4-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await appearanceRegression(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])await dataRegression(engine,name);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await seriesRegression(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){for(const width of [320,393,430])await sheetRegression(engine,name,width);await sheetRegression(engine,name,393,'reduce')}
+{
  root=before;const b2=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b2.newContext({ignoreHTTPSErrors:true,viewport:{width:393,height:852}});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:30000});await setDate(p);await p.locator('#add').click();await p.locator('#title').fill('Сохранить при обновлении');await p.locator('#allDay').check();await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});
  await p.evaluate(()=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme:'light',haptic:false})));
  await p.locator('#add').click();await p.locator('#title').fill('Незавершённый черновик');root=after;
@@ -350,12 +389,33 @@ try{
  await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
  while(failedRequests===0&&Date.now()<failureDeadline)await delay(100);
  assert.ok(failedRequests>0,'failed asset was actually requested');
- await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.6.0')},{},{timeout:45000});
- assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.4')&&!k.includes('g-calendar-web-0.6.0')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.4');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.6.0+1')},{},{timeout:45000});
+ assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.5.4')&&!k.includes('g-calendar-web-0.6.0+1')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.5.4');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
  failAsset=false;
  // A second tab must block activation even after the first editor closes.
  const other=await ctx.newPage();await other.goto(url);await waitReady(other);await p.bringToFront();
  await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.5.4');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
  p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.5.4');await other.close();await p.bringToFront();
- console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.6.0',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.6.0')&&!k.includes('g-calendar-web-0.5.4')}));await p.locator('#add').click();await p.locator('#title').fill('Офлайн серия');await p.locator('#allDay').check();await p.locator('#eventOptions summary').click();await p.locator('#repeat').selectOption('daily');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),2);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),2);console.log('PASS extended offline save after migration');console.log('PASS update 0.5.4 -> 0.6.0, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
+ console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.6.0+1',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.6.0+1')&&!k.includes('g-calendar-web-0.5.4')}));await p.locator('#add').click();await p.locator('#title').fill('Офлайн серия');await p.locator('#allDay').check();await p.locator('#eventOptions summary').click();await p.locator('#repeat').selectOption('daily');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),2);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),2);console.log('PASS extended offline save after migration');console.log('PASS update 0.5.4 -> 0.6.0+1, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
+}
+assert.ok(process.argv[4],'published baseline required');
+{
+ root=resolve(process.argv[4]);failedRequests=0;failAsset=false;const b2=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b2.newContext({ignoreHTTPSErrors:true,viewport:{width:393,height:852}});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await p.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:30000});await setDate(p);await p.locator('#add').click();await p.locator('#title').fill('Сохранить при обновлении');await p.locator('#allDay').check();await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});
+ await p.evaluate(()=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme:'light',haptic:false})));
+ await p.locator('#add').click();await p.locator('#title').fill('Незавершённый черновик');root=after;
+ // Simulate interrupted deployment: a required module returns 503.
+ failAsset=true;const failureDeadline=Date.now()+45000;
+ // A registration update can resolve before installation fetches begin. Observe the actual HTTP failure first.
+ await p.evaluate(async()=>{const r=await navigator.serviceWorker.getRegistration();try{await r.update()}catch{}});
+ while(failedRequests===0&&Date.now()<failureDeadline)await delay(100);
+ assert.ok(failedRequests>0,'failed asset was actually requested');
+ await p.waitForFunction(async()=>{const r=await navigator.serviceWorker.getRegistration();return r&&!r.installing&&!r.waiting&&!(await caches.keys()).includes('g-calendar-web-0.6.0+1')},{},{timeout:45000});
+ assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.6.0')&&!k.includes('g-calendar-web-0.6.0+1')}),'old cache retained; partial cache removed');assert.equal(await p.locator('.version-label').textContent(),'0.6.0');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ failAsset=false;
+ // A second tab must block activation even after the first editor closes.
+ const other=await ctx.newPage();await other.goto(url);await waitReady(other);await p.bringToFront();
+ await p.waitForFunction(async()=>!!(await navigator.serviceWorker.getRegistration()).waiting,{},{timeout:90000});assert.equal(await p.locator('.version-label').textContent(),'0.6.0');assert.equal(await p.locator('#title').inputValue(),'Незавершённый черновик');
+ p.once('dialog',d=>d.accept());await p.locator('#cancel').click();await p.locator('#updateMessage').waitFor({state:'visible'});await p.waitForFunction(()=>document.querySelector('#updateMessage')?.textContent.includes('Закрой остальные вкладки'),{},{timeout:40000});assert.equal(await p.locator('.version-label').textContent(),'0.6.0');await other.close();await p.bringToFront();
+ console.log('PASS failed asset, retained old cache and draft, multi-tab deferral, automatic retry');await p.waitForFunction(()=>document.querySelector('.version-label')?.textContent==='0.6.0+1',{},{timeout:45000});await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');await ctx.setOffline(true);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),1);assert.equal(await p.locator('html').getAttribute('data-theme'),'light');assert.ok(await p.evaluate(async()=>{const k=await caches.keys();return k.includes('g-calendar-web-0.6.0+1')&&!k.includes('g-calendar-web-0.6.0')}));await p.locator('#add').click();await p.locator('#title').fill('Офлайн серия');await p.locator('#allDay').check();await p.locator('#eventOptions summary').click();await p.locator('#repeat').selectOption('daily');await p.locator('#form .save').click();await p.locator('#editor').waitFor({state:'hidden'});assert.equal(await p.locator('.event').count(),2);await p.reload();await waitReady(p);assert.equal(await p.locator('.event').count(),2);console.log('PASS extended offline save after migration');console.log('PASS update 0.6.0 -> 0.6.0+1, open editor protection, saved event, offline reload');await ctx.close()}finally{await b2.close()}
+}
 }finally{await new Promise(r=>server.close(r))}
