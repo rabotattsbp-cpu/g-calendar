@@ -1,0 +1,31 @@
+name: Calendar cross-SHA proof pilot
+on:
+  push:
+    branches:
+      - qa/g-calendar-ci-result-reuse
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    name: Isolated event regression proof pilot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify proof eligibility and fail-closed decisions
+        run: python3 -m unittest discover -s tests -p test_ci_result_reuse.py -v
+      - name: Execute or verify existing independent event evidence
+        id: proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/ci_result_reuse.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: calendar-event-proof-${{ steps.proof.outputs.mode }}
+          path: ${{ runner.temp }}/g-event-proof/proof.json
+          if-no-files-found: error
+          retention-days: 7
