@@ -1,0 +1,34 @@
+name: Calendar verified recovery archive
+on:
+  push:
+    branches:
+      - backup/calendar-0.6.0-plus1
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: df15206eb82de474fd2242349e541c294b391064
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Export exact tested source and regression baselines
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "df15206eb82de474fd2242349e541c294b391064"
+          mkdir -p /tmp/recovery/source /tmp/recovery/baseline-0.5.4 /tmp/recovery/baseline-0.6.0
+          git archive HEAD calendar calendar-qa/visual.mjs tests/release-package.test.mjs tests/extended-events.test.mjs tests/ci-retry-plan.test.mjs tools/package-release.mjs tools/ci-retry-plan.mjs .github/workflows/release-rehearsal.yml docs/RELEASE.md | tar -x -C /tmp/recovery/source
+          git archive 16da4d8621550d4d14ad4f9c28a27955b50026d5 calendar | tar -x -C /tmp/recovery/baseline-0.5.4
+          git archive 17ec0b7d2e47a267527464df57bc4a76a56ebcfb calendar | tar -x -C /tmp/recovery/baseline-0.6.0
+          printf '%s\n' "df15206eb82de474fd2242349e541c294b391064" > /tmp/recovery/SOURCE_SHA
+          (cd /tmp/recovery && find . -type f -print0 | sort -z | xargs -0 sha256sum > /tmp/recovery-sha256.txt)
+          mv /tmp/recovery-sha256.txt /tmp/recovery/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: calendar-0.6.0-plus1-recovery-source
+          path: /tmp/recovery/
+          include-hidden-files: true
+          if-no-files-found: error
