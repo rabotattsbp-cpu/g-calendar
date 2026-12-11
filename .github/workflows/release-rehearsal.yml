@@ -6,6 +6,8 @@ on:
       - qa/g-calendar-0.6.0-ci-optimized
       - qa/g-calendar-0.6.0-targeted-retry
       - qa/g-calendar-0.6.0-cache-build
+      - qa/g-calendar-0.6.0-ui-refresh
+      - qa/g-calendar-0.6.0-sync
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,8 +42,8 @@ jobs:
       - name: Two independent staging builds, not two test cycles
         run: |
           set -euo pipefail
-          node tools/package-release.mjs 0.6.0 /tmp/g-cal-stage-1
-          node tools/package-release.mjs 0.6.0 /tmp/g-cal-stage-2
+          node tools/package-release.mjs 0.6.0+1 /tmp/g-cal-stage-1
+          node tools/package-release.mjs 0.6.0+1 /tmp/g-cal-stage-2
           diff -r calendar /tmp/g-cal-stage-1/calendar
           diff -r calendar /tmp/g-cal-stage-2/calendar
           diff -r /tmp/g-cal-stage-1 /tmp/g-cal-stage-2
@@ -82,7 +84,7 @@ jobs:
           set -euo pipefail
           test "$(cat /tmp/g-cal-provenance/g-cal-candidate-sha)" = "$GITHUB_SHA"
           diff -r calendar /tmp/g-cal-stage-1/calendar
-          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; const actual=await inspect('/tmp/g-cal-stage-1/calendar','0.6.0'); assert.deepEqual(actual.manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
+          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; const actual=await inspect('/tmp/g-cal-stage-1/calendar','0.6.0+1'); assert.deepEqual(actual.manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
       - name: Prepare locked dependencies and immutable browser image
         run: |
           set -euo pipefail
@@ -91,7 +93,8 @@ jobs:
           image=mcr.microsoft.com/playwright@sha256:146d046a8d79a1b3a87596c4457b0b1c47f811bf4fc2cc1b99e873ae7f1cbbbd
           docker pull --platform linux/amd64 "$image"
           test "$(docker image inspect "$image" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = 'sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 linux amd64'
-          mkdir -p /tmp/g-calendar-before
+          mkdir -p /tmp/g-calendar-before /tmp/g-calendar-contrast-base
+          git archive 17ec0b7d2e47a267527464df57bc4a76a56ebcfb calendar | tar -x -C /tmp/g-calendar-contrast-base
           git archive 16da4d8621550d4d14ad4f9c28a27955b50026d5 calendar | tar -x -C /tmp/g-calendar-before
           openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=localhost' -keyout /tmp/g-calendar-key.pem -out /tmp/g-calendar-cert.pem
       - name: Run every existing browser and update scenario once
@@ -109,16 +112,17 @@ jobs:
             --mount "type=bind,src=$GITHUB_WORKSPACE/calendar-qa,dst=/work/calendar-qa,readonly" \
             --mount "type=bind,src=$GITHUB_WORKSPACE/qa-evidence,dst=/work/qa-evidence" \
             --mount type=bind,src=/tmp/g-calendar-before,dst=/tmp/g-calendar-before,readonly \
+            --mount type=bind,src=/tmp/g-calendar-contrast-base,dst=/tmp/g-calendar-contrast-base,readonly \
             --mount type=bind,src=/tmp/g-cal-stage-1,dst=/tmp/g-cal-stage-1,readonly \
             --mount type=bind,src=/tmp/g-calendar-key.pem,dst=/tmp/g-calendar-key.pem,readonly \
             --mount type=bind,src=/tmp/g-calendar-cert.pem,dst=/tmp/g-calendar-cert.pem,readonly \
             --entrypoint node sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 \
-            calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar
+            calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar /tmp/g-calendar-contrast-base/calendar
       - name: Confirm tested package was not modified
         run: |
           set -euo pipefail
           diff -r calendar /tmp/g-cal-stage-1/calendar
-          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; assert.deepEqual((await inspect('/tmp/g-cal-stage-1/calendar','0.6.0')).manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
+          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; assert.deepEqual((await inspect('/tmp/g-cal-stage-1/calendar','0.6.0+1')).manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
