@@ -47,3 +47,5 @@ test('UI refresh workflow retains reviewed job graph and retry protections',()=>
 test('Combined immutable UI refresh workflow retains reviewed job graph and retry protections',()=>{const s=fixture(['success','success','failure']);s.workflowSha='f13bf194556c55b2713bd20aba4f0d97290b5394';assert.equal(WORKFLOW_SHAS[s.workflowSha],true);assert.equal(action(s),'rerun-job');assert.deepEqual(planRetry(s).scheduledJobs,['release'])});
 
 test('Advanced event workflow retains reviewed job graph and retry protections',()=>{const s=fixture(['success','success','failure']);s.workflowSha='df8ec645d2e63546e6923060ba89c30b5b9244a4';assert.equal(WORKFLOW_SHAS[s.workflowSha],true);assert.equal(action(s),'rerun-job');assert.deepEqual(planRetry(s).scheduledJobs,['release'])});
+
+test('Event metadata workflow retains reviewed job graph and retry protections',()=>{const s=fixture(['success','success','failure']);s.workflowSha='83f6ae00d17b532aa024091b48837aeeee70f731';assert.equal(WORKFLOW_SHAS[s.workflowSha],true);assert.equal(action(s),'rerun-job');assert.deepEqual(planRetry(s).scheduledJobs,['release'])});

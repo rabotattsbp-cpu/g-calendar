@@ -12,7 +12,8 @@ export const WORKFLOW_SHAS=Object.freeze({
   '6f924e35ab05cf05df89228f40a9497734c53e91':true,
   '4921707c7fdda494341d99cd659584cdba0c7e3e':true,
   'f13bf194556c55b2713bd20aba4f0d97290b5394':true,
-  'df8ec645d2e63546e6923060ba89c30b5b9244a4':true
+  'df8ec645d2e63546e6923060ba89c30b5b9244a4':true,
+  '83f6ae00d17b532aa024091b48837aeeee70f731':true
 });
 export const JOBS=Object.freeze({
   unit:'Syntax, package adversarial and event regression',
