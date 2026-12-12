@@ -313,8 +313,8 @@ main{position:relative;z-index:1}
 #editor .editor-time .editor-icon{grid-row:1;align-self:center;margin:0}
 #editor .editor-time .numeric-field{grid-row:1;min-height:44px}
 @media(max-width:480px){
- #editor{--field-height:44px;padding-top:6px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
- #editor #sheetHandle{height:44px;min-height:44px;margin:-8px auto -8px}
+ #editor{--field-height:46px;padding-top:6px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ #editor #sheetHandle{height:48px;min-height:48px;margin:-10px auto -10px}
  #editor .sectionhead{margin-bottom:0}
  #editor .editor-context{margin:0 0 6px;line-height:18px}
  #editor label{margin:5px 0;gap:3px}
