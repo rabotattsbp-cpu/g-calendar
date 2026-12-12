@@ -1,10 +1,10 @@
-import {mountSeason,createWinterRenderer} from "./seasonal.mjs?v=0.6.0+4";
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink} from "./core.mjs?v=0.6.0+4";
-import {shiftDay} from "./core.mjs?v=0.6.0+4";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+4";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+4";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+4";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+4";
+import {mountSeason,createWinterRenderer} from "./seasonal.mjs?v=0.6.0+5";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink,transferEvent,conflictIdsOnDay} from "./core.mjs?v=0.6.0+5";
+import {shiftDay} from "./core.mjs?v=0.6.0+5";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+5";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+5";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+5";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+5";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -44,7 +44,7 @@ function controls(){
  $("add").disabled=blocked||busy;for(const b of $("categoryChoices").querySelectorAll("button"))b.disabled=busy;for(const id of ["exportBackup","importBackup","importMode","chooseBackup"])$(id).disabled=blocked||busy;
  for(const el of document.querySelectorAll(".event,.slot"))el.disabled=blocked||busy;
  $("undoRestore").disabled=blocked||busy||snapshot?.rollback==null;
- for(const id of ["title","date","note","allDay","category","endDate","repeat","repeatUntil","scope","place","link","cancel","remove"])$(id).disabled=busy;syncExtended();
+ for(const id of ["title","date","note","allDay","category","endDate","repeat","repeatUntil","scope","place","link","cancel","remove","transferDate","copyEvent","moveEvent"])$(id).disabled=busy;syncExtended();
  $("form").querySelector(".save").disabled=busy||blocked;toggleTime();
 }
 function notify(){try{channel?.postMessage({revision:snapshot.revision})}catch{}try{localStorage.setItem(SIGNAL,String(snapshot.revision))}catch{}}
@@ -71,10 +71,10 @@ function render(){
  else if(mode==="day"){grid.append(dayButton(selected,true,dots))}
  else if(mode==="week"){for(const d of weekGrid(selected))grid.append(dayButton(d,true,dots))}
  else{for(const d of monthGrid(y,m))grid.append(dayButton(d.valid?d.key:null,d.inMonth,dots))}
- const searching=query.trim().length>0;const filtering=cat!=="all";const day=eventsFor(filtered,selected);const shown=searching?filtered:day;$("selected").textContent=searching?"Результаты поиска ("+shown.length+")":format(selected,{weekday:"long",day:"numeric",month:"long"});
+ const searching=query.trim().length>0;const filtering=cat!=="all";const day=eventsFor(filtered,selected);const shown=searching?filtered:day;const conflicts=searching?new Set():conflictIdsOnDay(events,selected);$("dayConflicts").hidden=!conflicts.size;$("dayConflicts").textContent=conflicts.size?"Пересечения по времени: "+conflicts.size+" события (включая скрытые фильтром).":"";$("selected").textContent=searching?"Результаты поиска ("+shown.length+")":format(selected,{weekday:"long",day:"numeric",month:"long"});
  $("agendaSummary").textContent=summaryText(shown.length)+(shown.some(e=>e.allDay)?" · "+shown.filter(e=>e.allDay).length+" на весь день":"");$("clearFilters").hidden=!searching&&cat==="all";
  $("events").replaceChildren();if(!shown.length){const copy=emptyAgenda(searching,filtering,blocked);const empty=node("div","empty empty-state");empty.append(uiIcon(copy.symbol==="⌕"?"search":"circle","empty-symbol"),node("strong","",copy.title),node("p","",copy.detail));$("events").append(empty)}
- for(const e of shown){const b=node("button","event cat-"+e.category),t=node("span","time",searching?(e.allDay?"Весь день":e.start+" – "+e.end):timeLabel(e,selected)),detail=node("span","detail"),title=node("strong","",e.title),tag=node("small","tag",CATEGORIES[e.category]+(searching?" · "+format(e.date,{day:"numeric",month:"short",year:"numeric"}):""));detail.append(title,tag);if(e.repeat)detail.append(node("small","event-series",REPEATS[e.repeat]+(e.repeatUntil?" · до "+format(e.repeatUntil,{day:"numeric",month:"short",year:"numeric"}):"")));if(e.endDate)detail.append(node("small","event-series",format(e.date,{day:"numeric",month:"short",year:"numeric"})+" — "+format(e.endDate,{day:"numeric",month:"short",year:"numeric"})));if(e.place)detail.append(node("small","event-series","Место: "+e.place));if(e.link)detail.append(node("small","event-series","Ссылка сохранена"));if(e.note)detail.append(node("small","",e.note));const arrow=uiIcon("right","event-arrow");b.append(t,detail,arrow);b.disabled=blocked||busy;b.onclick=()=>openEditor(e,searching?null:selected);$("events").append(b)}
+ for(const e of shown){const b=node("button","event cat-"+e.category),t=node("span","time",searching?(e.allDay?"Весь день":e.start+" – "+e.end):timeLabel(e,selected)),detail=node("span","detail"),title=node("strong","",e.title),tag=node("small","tag",CATEGORIES[e.category]+(searching?" · "+format(e.date,{day:"numeric",month:"short",year:"numeric"}):""));detail.append(title,tag);if(conflicts.has(e.id))detail.append(node("small","event-conflict","Пересечение по времени"));if(e.repeat)detail.append(node("small","event-series",REPEATS[e.repeat]+(e.repeatUntil?" · до "+format(e.repeatUntil,{day:"numeric",month:"short",year:"numeric"}):"")));if(e.endDate)detail.append(node("small","event-series",format(e.date,{day:"numeric",month:"short",year:"numeric"})+" — "+format(e.endDate,{day:"numeric",month:"short",year:"numeric"})));if(e.place)detail.append(node("small","event-series","Место: "+e.place));if(e.link)detail.append(node("small","event-series","Ссылка сохранена"));if(e.note)detail.append(node("small","",e.note));const arrow=uiIcon("right","event-arrow");b.append(t,detail,arrow);b.disabled=blocked||busy;b.onclick=()=>openEditor(e,searching?null:selected);$("events").append(b)}
  controls();renderTimeline(day,searching);
 }
 function renderTimeline(day,searching){const root=$("timeline"),previous=root.querySelector(".timeline-scroll"),keep=root.dataset.date===selected&&!root.hidden,top=keep?previous?.scrollTop??0:0,left=keep?previous?.scrollLeft??0:0;root.replaceChildren();root.dataset.date=selected;root.hidden=mode!=="day"||searching;if(root.hidden)return;root.append(node("h3","timeline-title","Шкала дня"));const sc=node("div","timeline-scroll"),body=node("div","timeline-body"),slots=timeline(day,selected);const lanes=slots.reduce((max,s)=>Math.max(max,s.lane+1),1);body.style.minWidth=Math.max(150,lanes*75)+"px";
@@ -151,7 +151,7 @@ sheetHandle.addEventListener("pointerup",e=>{
 for(const event of ["pointercancel","lostpointercapture"])sheetHandle.addEventListener(event,e=>{if(sheetDrag?.id===e.pointerId)resetSheetDrag()});
 sheetHandle.addEventListener("click",e=>{if(e.detail!==0)return;requestEditorClose()});
 
-function openEditor(e=null,instance=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;occurrenceDate=e?.repeat&&instance&&occursOn(e,instance)?instance:null;$("scope").value="series";$("scopeRow").hidden=!occurrenceDate;$("scope").disabled=busy||!occurrenceDate;$("editorTitle").textContent=e?.repeat?"Редактирование серии":e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("place").value=e?.place??"";$("link").value=e?.link??"";$("eventDetails").open=!!(e?.place||e?.link);syncEventLink();$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";$("endDate").value=e?.endDate??"";$("repeat").value=e?.repeat??"none";$("repeatUntil").value=e?.repeatUntil??"";$("eventOptions").open=!!(e?.repeat||e?.endDate);$("seriesNotice").hidden=!e?.repeat;$("seriesNotice").textContent="Изменения относятся ко всей серии. Ранее изменённые отдельные события остаются самостоятельными.";$("remove").textContent=e?.repeat?"Удалить всю серию":"Удалить событие";syncExtended();paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
+function openEditor(e=null,instance=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;occurrenceDate=e?.repeat&&instance&&occursOn(e,instance)?instance:null;$("scope").value="series";$("scopeRow").hidden=!occurrenceDate;$("scope").disabled=busy||!occurrenceDate;$("editorTitle").textContent=e?.repeat?"Редактирование серии":e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("place").value=e?.place??"";$("link").value=e?.link??"";$("eventDetails").open=!!(e?.place||e?.link);syncEventLink();$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";$("endDate").value=e?.endDate??"";$("repeat").value=e?.repeat??"none";$("repeatUntil").value=e?.repeatUntil??"";$("eventOptions").open=!!(e?.repeat||e?.endDate);$("seriesNotice").hidden=!e?.repeat;$("seriesNotice").textContent="Изменения относятся ко всей серии. Ранее изменённые отдельные события остаются самостоятельными.";$("remove").textContent=e?.repeat?"Удалить всю серию":"Удалить событие";syncExtended();paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;$("transferOptions").hidden=!e||(!!e.repeat&&!occurrenceDate);$("transferOptions").open=false;$("transferDate").value=occurrenceDate??e?.date??selected;$("transferHint").textContent=e?.repeat?"Только выбранное повторение; остальные сохраняются.":"Дата окончания сдвигается вместе с началом.";$("transferError").textContent="";initialDraft=currentDraft();refreshEditorConflicts();presentSheet()}
 $("scope").addEventListener("change",()=>{
  const original=events.find(e=>e.id===editing);if(!original?.repeat||!occurrenceDate)return;
  const single=$("scope").value==="single";
@@ -315,6 +315,30 @@ modeNav.onclick=e=>{
  cancelModePreview();if(b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}
 };$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
 $("prev").onclick=e=>{if(move(-1))pulse(e)};$("next").onclick=e=>{if(move(1))pulse(e)};$("today").onclick=e=>{const d=localToday();if(d!==selected)pulse(e);select(d)};$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;
+function refreshEditorConflicts(){
+ const out=$("editorConflicts");out.hidden=true;out.textContent="";
+ try{if($("allDay").checked)return;const d=$("date").value,single=$("scope").value==="single"&&!!occurrenceDate,original=events.find(x=>x.id===editing);
+ const candidate=validateEvent({id:editing??"preview",title:$("title").value||"Предпросмотр",date:d,start:$("start").value,end:$("end").value,note:"",allDay:false,category:$("category").value,endDate:$("endDate").value||d,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});
+ const others=single&&original?events.map(x=>x.id===editing?{...x,excludedDates:[...(x.excludedDates??[]),occurrenceDate]}:x):events.filter(x=>x.id!==editing);
+ const preview={...candidate,id:"__preview__"};while(others.some(x=>x.id===preview.id))preview.id+="_";
+ if(conflictIdsOnDay([...others,preview],d).has(preview.id)){out.hidden=false;out.textContent="На дату начала есть пересечение по времени. Сохранение разрешено."}
+ }catch{}
+}
+$("form").addEventListener("input",refreshEditorConflicts);
+$("form").addEventListener("change",refreshEditorConflicts);
+async function runTransfer(kind){
+ if(busy||blocked||sheetClosing||!editing||$("transferOptions").hidden)return;
+ const error=$("transferError");error.textContent="";
+ if(initialDraft!==currentDraft()){error.textContent="Сначала сохрани изменения или открой событие заново.";return}
+ try{
+ const result=transferEvent(events,editing,occurrenceDate,$("transferDate").value,kind,crypto.randomUUID());
+ const verb=kind==="copy"?"Копировать":"Перенести";
+ const conflicts=conflictIdsOnDay(result.events,result.event.date);
+ if(!confirm(verb+" событие на "+format(result.event.date,{day:"numeric",month:"long",year:"numeric"})+"?"+(conflicts.has(result.event.id)?" На дату начала есть пересечение по времени.":"")))return;
+ await operation(async()=>{try{await persist(result.events);closeSheetNow();$("search").value="";$("filter").value="all";select(result.event.date)}catch(e){error.textContent=e.message}});
+ }catch(e){error.textContent=e.message}
+}
+$("copyEvent").onclick=()=>void runTransfer("copy");$("moveEvent").onclick=()=>void runTransfer("move");
 $("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const single=$("scope").value==="single"&&!!occurrenceDate;const original=editing?events.find(x=>x.id===editing):null;if(editing&&!original)throw Error("Событие уже удалено");const e=validateEvent({id:single?crypto.randomUUID():editing??crypto.randomUUID(),excludedDates:single?undefined:original?.excludedDates,place:$("place").value,link:$("link").value.trim(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value,endDate:$("endDate").value||$("date").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});if(original?.repeat&&!confirm(single?"Изменить только выбранное повторение?":"Изменить всю серию событий?"))return;const target=!single&&editing&&occursOn(e,selected)?selected:e.date;await persist(single?editOccurrence(events,editing,occurrenceDate,e):editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(target)}catch(e){$("eventOptions").open=true;$("error").textContent=e.message}})};
 $("editor").addEventListener("cancel",e=>{e.preventDefault();requestEditorClose()});
 $("remove").onclick=()=>{const single=$("scope").value==="single"&&!!occurrenceDate;if(sheetClosing||busy||!editing||!confirm(single?"Удалить только выбранное повторение?":events.find(e=>e.id===editing)?.repeat?"Удалить всю серию и все её повторения? Отдельно изменённые события останутся.":"Удалить событие?"))return;void operation(async()=>{try{await persist(single?editOccurrence(events,editing,occurrenceDate):events.filter(e=>e.id!==editing));closeSheetNow();render()}catch(e){$("error").textContent=e.message}})};

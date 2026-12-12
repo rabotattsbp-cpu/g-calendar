@@ -103,3 +103,28 @@ const minutes=s=>Number(s.slice(0,2))*60+Number(s.slice(3,5));
 export function timeSegment(e,date=e.date){return {start:e.endDate&&date>e.date?0:minutes(e.start),end:e.endDate&&date<e.endDate?1440:minutes(e.end)}}
 export function timeLabel(e,date){if(e.allDay)return "Весь день";const fmt=n=>pad(Math.floor(n/60))+":"+pad(n%60);const t=timeSegment(e,date);return fmt(t.start)+" – "+fmt(t.end)}
 export function timeline(events,date){const sorted=events.filter(e=>!e.allDay&&(!date||occursOn(e,date))).map(e=>({id:e.id,...timeSegment(e,date??e.date)})).sort((a,b)=>a.start-b.start||a.end-b.end||a.id.localeCompare(b.id));const lanes=[];return sorted.map(({id,start,end})=>{let lane=lanes.findIndex(t=>t<=start);if(lane<0)lane=lanes.length;lanes[lane]=end;return {id,start,end,lane}})}
+
+// Copy or move a saved event. A series operation is deliberately limited to one actual occurrence.
+export function transferEvent(events,id,instance,target,kind,newId){
+ if(!validDate(target)||!["copy","move"].includes(kind))throw Error("Некорректная операция или дата");
+ const original=events.find(e=>e.id===id);if(!original)throw Error("Событие не найдено");
+ const e=validateEvent(original),source=e.repeat?instance:e.date;
+ if(e.repeat&&!occursOn(e,source))throw Error("Выбери существующее повторение в календаре");
+ if(kind==="move"&&source===target)throw Error("Выбери другую дату");
+ const independent=kind==="copy"||!!e.repeat;
+ if(independent&&(typeof newId!=="string"||events.some(x=>x.id===newId)))throw Error("Нужен новый уникальный ID");
+ const endDate=e.endDate?shiftDay(target,daysBetween(e.date,e.endDate)):target;
+ if(!endDate)throw Error("Дата окончания вне допустимого диапазона");
+ const result=validateEvent({...e,id:independent?newId:e.id,date:target,endDate,repeat:"none",repeatUntil:null,excludedDates:undefined});
+ const next=kind==="copy"?[...events,result]:e.repeat?editOccurrence(events,id,source,result):events.map(x=>x.id===id?result:x);
+ return {events:next,event:result};
+}
+// Timed intersections on a civil day; touching endpoints are not conflicts.
+// All-day items are reminders, not reservations of every minute.
+export function conflictIdsOnDay(events,date){
+ if(!validDate(date))return new Set();
+ const slots=events.filter(e=>!e.allDay&&occursOn(e,date)).map(e=>({id:e.id,...timeSegment(e,date)})).sort((a,b)=>a.start-b.start||b.end-a.end);
+ const ids=new Set();let longest=null;
+ for(const s of slots){if(longest&&s.start<longest.end){ids.add(s.id);ids.add(longest.id)}if(!longest||s.end>longest.end)longest=s}
+ return ids;
+}
