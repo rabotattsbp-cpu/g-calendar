@@ -1,10 +1,10 @@
-import {mountSeason,createWinterRenderer} from "./seasonal.mjs?v=0.6.0+4";
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink} from "./core.mjs?v=0.6.0+4";
-import {shiftDay} from "./core.mjs?v=0.6.0+4";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+4";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+4";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+4";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+4";
+import {createSeasonalController} from "./seasonal.mjs?v=0.6.0+6";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink} from "./core.mjs?v=0.6.0+6";
+import {shiftDay} from "./core.mjs?v=0.6.0+6";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+6";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+6";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+6";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+6";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -12,16 +12,15 @@ const $=id=>document.getElementById(id), SIGNAL="g-calendar.storage.revision", V
 let occurrenceDate=null;
 let selected=localToday(),mode="month",events=[],blocked=true,editing=null,externalChange=false,store=null,snapshot=null,busy=false,pendingRefresh=false,onIdle=()=>{},channel=null,initialDraft=null,suppressClickUntil=0;
 const APPEARANCE_KEY="g-calendar.appearance.v1",appearanceMedia=matchMedia("(prefers-color-scheme: dark)");
-const appearanceDefault={theme:"dark",haptic:false};
-function readAppearance(raw){try{const v=JSON.parse(raw);return {theme:["dark","light","system"].includes(v?.theme)?v.theme:"dark",haptic:v?.haptic===true}}catch{return {...appearanceDefault}}}
+const appearanceDefault={theme:"dark",haptic:false,seasonal:true};
+function readAppearance(raw){try{const v=JSON.parse(raw);return {theme:["dark","light","system"].includes(v?.theme)?v.theme:"dark",haptic:v?.haptic===true,seasonal:v?.seasonal!==false}}catch{return {...appearanceDefault}}}
 let appearance={...appearanceDefault};try{appearance=readAppearance(localStorage.getItem(APPEARANCE_KEY))}catch{}
 const hapticAvailable=typeof navigator.vibrate==="function";
 let lastHaptic=-Infinity;
-let seasonalHandle=null,seasonalTheme=null;
-function applyWinter(theme){if(seasonalTheme===theme&&seasonalHandle&&!seasonalHandle.stats().disposed)return;seasonalHandle?.destroy();seasonalHandle=null;seasonalTheme=theme;try{seasonalHandle=mountSeason($("seasonCanvas"),createWinterRenderer(theme),{onError:()=>{$("seasonCanvas").hidden=true}});$("seasonCanvas").hidden=false}catch{$("seasonCanvas").hidden=true}}
+const seasonalController=createSeasonalController({weatherHost:$("seasonCanvas"),edgeHost:$("seasonTitleEdge"),editor:$("editor"),onError:()=>{$("seasonNote").textContent="Не удалось запустить сезонную анимацию."}});
 function applyAppearance(){
  const theme=appearance.theme==="system"?(appearanceMedia.matches?"dark":"light"):appearance.theme;
- document.documentElement.dataset.theme=theme;applyWinter(theme);
+ document.documentElement.dataset.theme=theme;$("seasonChoice").checked=appearance.seasonal;seasonalController.setEnabled(appearance.seasonal);
  document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#EFF4F9":"#101B29";
  $("themeChoice").value=appearance.theme;$("hapticChoice").disabled=!hapticAvailable;$("hapticChoice").checked=hapticAvailable&&appearance.haptic;
  $("hapticNote").textContent=hapticAvailable?"Короткий отклик при выборе и перелистывании. Зависит от устройства и системных настроек.":"Браузер не предоставляет вибрацию. Визуальный отклик работает.";
@@ -29,6 +28,7 @@ function applyAppearance(){
 function saveAppearance(){try{localStorage.setItem(APPEARANCE_KEY,JSON.stringify(appearance))}catch{$("hapticNote").textContent="Настройки действуют в этой вкладке; сохранить их не удалось."}}
 $("themeChoice").addEventListener("change",()=>{const v=$("themeChoice").value;if(!["dark","light","system"].includes(v))return;appearance.theme=v;applyAppearance();saveAppearance()});
 $("hapticChoice").addEventListener("change",()=>{appearance.haptic=hapticAvailable&&$("hapticChoice").checked;applyAppearance();saveAppearance()});
+$("seasonChoice").addEventListener("change",()=>{appearance.seasonal=$("seasonChoice").checked;$("seasonNote").textContent="";applyAppearance();saveAppearance()});
 appearanceMedia.addEventListener("change",()=>{if(appearance.theme==="system")applyAppearance()});
 window.addEventListener("storage",e=>{if(e.key===APPEARANCE_KEY){appearance=readAppearance(e.newValue);applyAppearance()}else if(e.key===null){appearance={...appearanceDefault};applyAppearance()}});
 function pulse(e){if(!hapticAvailable||!appearance.haptic||!e?.isTrusted||document.visibilityState!=="visible"||performance.now()-lastHaptic<90)return;lastHaptic=performance.now();try{navigator.vibrate(8)}catch{}}
@@ -111,7 +111,7 @@ function closeSheetNow(){
  if(!sheet.open)return;
  // Native modal still blocks background until close(); restore explicit inert synchronously
  // so focus restoration and the next interaction do not race the queued close event.
- cleanupSheet();sheet.close();
+ cleanupSheet();sheet.close();seasonalController.sync();
 }
 function finishSheetClose(){if(sheetClosing)closeSheetNow()}
 function animateSheetClose(){
@@ -129,10 +129,10 @@ function requestEditorClose(){
 function presentSheet(){
  if(sheet.open||sheetClosing)return;
  sheetPreviousInert=sheetBackground.inert;sheet.classList.add("sheet-enter");sheet.showModal();sheetBackground.inert=true;document.body.classList.add("event-sheet-open");
- sheet.scrollTop=0;void sheet.offsetHeight;
+ sheet.scrollTop=0;seasonalController.sync();void sheet.offsetHeight;
  requestAnimationFrame(()=>{if(sheet.open&&!sheetClosing)sheet.classList.remove("sheet-enter")});
 }
-sheet.addEventListener("close",()=>{if(!sheet.open)cleanupSheet()});
+sheet.addEventListener("close",()=>{if(!sheet.open){cleanupSheet();seasonalController.sync()}});
 sheetHandle.addEventListener("pointerdown",e=>{
  if(!e.isPrimary||e.button!==0||busy||sheetClosing||!sheet.open||sheetDrag)return;
  sheet.classList.remove("sheet-enter");sheetDrag={id:e.pointerId,x:e.clientX,y:e.clientY,dy:0};

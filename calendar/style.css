@@ -328,3 +328,13 @@ main{position:relative;z-index:1}
  #editor .editor-actions,:root[data-theme=light] #editor .editor-actions{padding-top:4px;padding-bottom:0}
  #editor .editor-actions .save,#editor .editor-actions .danger{min-height:44px;margin-top:4px}
 }
+
+/* Seasonal Edge 14 host geometry only; visual rules live in the original shadow stylesheet. */
+#editor>.gc-season-weather{position:absolute;inset:0 0 auto;height:230px;pointer-events:none;z-index:0;overflow:hidden}
+#editor>#form{position:relative;z-index:1}
+#seasonCanvas>.gc-season-weather{position:absolute;inset:0;pointer-events:none}
+.season-title-anchor{position:relative;display:block;width:100%;min-width:0}
+#seasonTitleEdge{position:absolute;inset:0;pointer-events:none;z-index:2}
+#seasonTitleEdge[hidden]{display:none}
+#seasonTitleEdge>.gc-season-edge{position:absolute;inset:0;pointer-events:none}
+#seasonNote:empty{display:none}
