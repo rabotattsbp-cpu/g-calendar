@@ -81,7 +81,7 @@ export function createWinterRenderer(theme='dark'){
   frost(ctx,view){
    const w=view.width,h=view.height,rng=random(0x1ce003),span=Math.min(168,w*.52),depth=94;
    ctx.save();ctx.translate(w,0);ctx.scale(-1,1);
-   const haze=ctx.createRadialGradient(0,0,0,0,0,span);haze.addColorStop(0,light?'rgba(130,166,193,.17)':'rgba(196,225,249,.17)');haze.addColorStop(.55,light?'rgba(130,166,193,.05)':'rgba(196,225,249,.05)');haze.addColorStop(1,'rgba(200,225,247,0)');ctx.fillStyle=haze;ctx.fillRect(0,0,span,depth+30);
+   const haze=ctx.createRadialGradient(0,0,0,0,0,span);haze.addColorStop(0,light?'rgba(130,166,193,.17)':'rgba(196,225,249,.17)');haze.addColorStop(.55,light?'rgba(130,166,193,.05)':'rgba(196,225,249,.05)');haze.addColorStop(1,'rgba(200,225,247,0)');ctx.fillStyle=haze;ctx.fillRect(0,0,span,Math.min(h,span));
    ctx.strokeStyle=ice;ctx.lineCap='round';ctx.lineJoin='round';
    const crystal=(x,y,a,len,depthLeft)=>{const ex=x+Math.cos(a)*len,ey=y+Math.sin(a)*len;ctx.moveTo(x,y);ctx.lineTo(ex,ey);if(depthLeft>0){for(const sign of [-1,1]){const k=.45+rng()*.22;crystal(x+(ex-x)*k,y+(ey-y)*k,a+sign*(.65+rng()*.38),len*(.34+rng()*.19),depthLeft-1)}}};
    for(let i=0;i<46;i++){const x=rng()*span*.91,y=rng()*depth*.54;if(x/span+y/depth>1.03)continue;const fade=Math.max(0,1-x/span-y/depth),len=3+rng()*18*fade;ctx.globalAlpha=(.07+rng()*.15)*fade;ctx.lineWidth=.35+rng()*.40;ctx.beginPath();crystal(x,y,.42+rng()*1.35,len,2);ctx.stroke()}
