@@ -18,13 +18,13 @@ export function mountSeason(canvas,renderer,{season='winter',env=globalThis,conf
  const active=()=>!dead&&!pagePaused&&!doc.hidden&&!offscreen;
  function cancel(){if(raf!==null)env.cancelAnimationFrame(raf);raf=null;if(timer!==null)env.clearTimeout(timer);timer=null;last=null;dirty=true}
  function schedule(){if(active()&&raf===null&&(dirty||!reduced.matches)&&(!view||view.width>0))raf=env.requestAnimationFrame(tick)}
- function resize(){dirty=true;if(!active())return;if(!view){schedule();return}if(timer!==null)env.clearTimeout(timer);timer=env.setTimeout(()=>{timer=null;schedule()},RESIZE_MS)}
+ function measure(){const width=canvas.getBoundingClientRect().width,height=config.height;if(!Number.isFinite(width)||width<=0)return null;const dpr=Math.min(config.maxDpr,Math.max(1,env.devicePixelRatio||1),MAX_WIDTH/width),w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));return {width,height,dpr,w,h}}
+ function same(a,b){return !!(a&&b&&a.width===b.width&&a.height===b.height&&a.w===b.w&&a.h===b.h)}
+ function resize(){const measured=measure();if(same(view,measured))return;dirty=true;if(!active())return;if(!view){schedule();return}if(timer!==null)env.clearTimeout(timer);timer=env.setTimeout(()=>{timer=null;schedule()},RESIZE_MS)}
  function watchDpr(){unwatchDpr();resolution=env.matchMedia(`(resolution: ${env.devicePixelRatio||1}dppx)`);unwatchDpr=mlisten(resolution,()=>{watchDpr();resize()})}
  function changed(){if(active()){dirty=true;schedule()}else cancel()}
  function geometry(){
-  const width=canvas.getBoundingClientRect().width,height=config.height;if(!Number.isFinite(width)||width<=0)return null;
-  const dpr=Math.min(config.maxDpr,Math.max(1,env.devicePixelRatio||1),MAX_WIDTH/width),w=Math.max(1,Math.round(width*dpr)),h=Math.max(1,Math.round(height*dpr));
-  if(view&&view.width===width&&view.height===height&&view.w===w&&view.h===h)return view;
+  const measured=measure();if(!measured)return null;if(same(view,measured))return view;const {width,height,dpr,w,h}=measured;
   const next=Object.freeze({width,height,w,h,dpr,scaleX:w/width,scaleY:h/height,config});
   const previous=scene;const nextScene=renderer.create(next,previous);scene=nextScene;if(previous!==null&&previous!==nextScene)renderer.release?.(previous);
   canvas.width=w;canvas.height=h;frost.width=w;frost.height=h;
@@ -49,7 +49,7 @@ export function mountSeason(canvas,renderer,{season='winter',env=globalThis,conf
  try{
   clean.push(listen(doc,'visibilitychange',changed),listen(env,'resize',resize),listen(env,'pagehide',()=>{pagePaused=true;cancel()}),listen(env,'pageshow',()=>{pagePaused=false;changed()}),mlisten(reduced,()=>{last=null;changed()}));watchDpr();
   if(env.ResizeObserver){ro=new env.ResizeObserver(resize);ro.observe(canvas)}
-  if(env.IntersectionObserver){io=new env.IntersectionObserver(entries=>{const entry=entries.find(x=>x.target===canvas);if(entry){offscreen=!entry.isIntersecting;changed()}});io.observe(canvas)}
+  if(env.IntersectionObserver){io=new env.IntersectionObserver(entries=>{const entry=entries.find(x=>x.target===canvas);if(entry&&offscreen===entry.isIntersecting){offscreen=!entry.isIntersecting;changed()}});io.observe(canvas)}
   schedule();return handle;
  }catch(error){destroy();throw error}
 }
