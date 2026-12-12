@@ -10,6 +10,7 @@ on:
       - qa/g-calendar-0.6.0-sync
       - qa/g-calendar-0.6.0-advanced
       - qa/g-calendar-0.6.0-metadata
+      - qa/g-calendar-0.6.0-premium-editor
   workflow_dispatch:
 permissions:
   contents: read
@@ -95,7 +96,8 @@ jobs:
           image=mcr.microsoft.com/playwright@sha256:146d046a8d79a1b3a87596c4457b0b1c47f811bf4fc2cc1b99e873ae7f1cbbbd
           docker pull --platform linux/amd64 "$image"
           test "$(docker image inspect "$image" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = 'sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 linux amd64'
-          mkdir -p /tmp/g-calendar-before /tmp/g-calendar-contrast-base /tmp/g-calendar-published-base /tmp/g-calendar-advanced-base
+          mkdir -p /tmp/g-calendar-before /tmp/g-calendar-contrast-base /tmp/g-calendar-published-base /tmp/g-calendar-advanced-base /tmp/g-calendar-editor-base
+          git archive 563d50c237a5ed7e4219f21b3c084ff18418febe calendar | tar -x -C /tmp/g-calendar-editor-base
           git archive 6e64ca19492e88f162bc728208b6467c2156f281 calendar | tar -x -C /tmp/g-calendar-advanced-base
           git archive 82a1c198ef10fca27821a788977e655db43c3357 calendar | tar -x -C /tmp/g-calendar-published-base
           git archive 17ec0b7d2e47a267527464df57bc4a76a56ebcfb calendar | tar -x -C /tmp/g-calendar-contrast-base
@@ -119,11 +121,12 @@ jobs:
             --mount type=bind,src=/tmp/g-calendar-contrast-base,dst=/tmp/g-calendar-contrast-base,readonly \
             --mount type=bind,src=/tmp/g-calendar-published-base,dst=/tmp/g-calendar-published-base,readonly \
             --mount type=bind,src=/tmp/g-calendar-advanced-base,dst=/tmp/g-calendar-advanced-base,readonly \
+            --mount type=bind,src=/tmp/g-calendar-editor-base,dst=/tmp/g-calendar-editor-base,readonly \
             --mount type=bind,src=/tmp/g-cal-stage-1,dst=/tmp/g-cal-stage-1,readonly \
             --mount type=bind,src=/tmp/g-calendar-key.pem,dst=/tmp/g-calendar-key.pem,readonly \
             --mount type=bind,src=/tmp/g-calendar-cert.pem,dst=/tmp/g-calendar-cert.pem,readonly \
             --entrypoint node sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 \
-            calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar /tmp/g-calendar-contrast-base/calendar /tmp/g-calendar-published-base/calendar /tmp/g-calendar-advanced-base/calendar
+            calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar /tmp/g-calendar-contrast-base/calendar /tmp/g-calendar-published-base/calendar /tmp/g-calendar-advanced-base/calendar /tmp/g-calendar-editor-base/calendar
       - name: Confirm tested package was not modified
         run: |
           set -euo pipefail

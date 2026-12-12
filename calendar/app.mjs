@@ -87,7 +87,7 @@ function syncEditorNumbers(){for(const id of ["date","start","end"])numericValue
 function editorContext(){const d=$("date").value;$("editorContext").textContent=validDate(d)?format(d,{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"Выбери дату";numericValue("date")}
 for(const id of ["date","start","end"])for(const event of ["input","change"])$(id).addEventListener(event,()=>numericValue(id));
 function toggleTime(){const a=$("allDay").checked;$("times").hidden=a;for(const id of ["start","end"]){$(id).disabled=a||busy;$(id).required=!a}}
-function syncExtended(){const repeat=$("repeat").value;
+function syncExtended(){const repeat=$("repeat").value;$("repeatSummary").textContent=REPEATS[repeat]??REPEATS.none;
  $("repeat").disabled=busy||$("scope").value==="single";$("repeatUntil").disabled=busy||repeat==="none";$("repeatHint").textContent=repeat==="monthly"||repeat==="yearly"?"Если такой даты нет, повтор пропускается.":repeat==="weekdays"?"Понедельник — пятница.":"";
 }
 function currentDraft(){return draftSignature({place:$("place").value,link:$("link").value,scope:$("scope").value,endDate:$("endDate").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value,title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}

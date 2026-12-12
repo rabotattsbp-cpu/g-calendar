@@ -80,12 +80,15 @@ async function testImmediateCapsule(p,name,width){
 }
 async function testEditorRefinement(p,name,width){
  const row=p.locator('#editor .switch-row'),chips=p.locator('#categoryChoices button');
- const s=await row.evaluate(el=>{const c=getComputedStyle(el);return {bg:c.backgroundColor,border:c.borderTopWidth,padding:c.paddingLeft,height:el.getBoundingClientRect().height}});
- assert.equal(s.bg,'rgba(0, 0, 0, 0)');assert.equal(s.border,'0px');assert.equal(s.padding,'0px');assert.ok(s.height>=44);
+ const s=await row.evaluate(el=>{const c=getComputedStyle(el);return {bg:c.backgroundImage,border:c.borderTopWidth,padding:parseFloat(c.paddingLeft),height:el.getBoundingClientRect().height}});
+ assert.match(s.bg,/linear-gradient/);assert.equal(s.border,'1px');assert.ok(s.padding>=8&&s.height>=44);
  const geometry=await chips.evaluateAll(els=>{const p=els[0].parentElement.getBoundingClientRect(),ctx=document.createElement('canvas').getContext('2d');return {parent:p.width,left:p.left,right:p.right,items:els.map(el=>{const b=el.getBoundingClientRect(),s=getComputedStyle(el);ctx.font=s.font;return {x:b.x,right:b.right,y:b.y,width:b.width,height:b.height,text:ctx.measureText(el.textContent).width,available:el.clientWidth-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight),border:s.borderTopColor,pressed:el.getAttribute('aria-pressed')}})}});
  const items=geometry.items;assert.equal(items.length,5);assert.ok(Math.abs(items[0].x-geometry.left)<1&&Math.abs(items[4].right-geometry.right)<1,JSON.stringify(geometry));
  for(const item of items){assert.ok(item.height>=44&&Math.abs(item.y-items[0].y)<1&&Math.abs(item.width-items[0].width)<1&&item.available>=item.text,JSON.stringify(geometry));if(item.pressed==='false')assert.equal(item.border,'rgba(0, 0, 0, 0)')}
  await chips.nth(1).click();assert.equal(await p.locator('#category').inputValue(),'work');assert.equal(await chips.nth(1).getAttribute('aria-pressed'),'true');assert.notEqual(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)');assert.equal(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),await chips.nth(1).evaluate(el=>getComputedStyle(el).color),'selected outline immediately matches category color');assert.equal(await chips.nth(0).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)','previous category loses outline immediately');await chips.nth(0).click();assert.equal(await chips.nth(0).evaluate(el=>getComputedStyle(el).borderTopColor),await chips.nth(0).evaluate(el=>getComputedStyle(el).color));assert.equal(await chips.nth(1).evaluate(el=>getComputedStyle(el).borderTopColor),'rgba(0, 0, 0, 0)');
+ const rows=await p.evaluate(()=>Array.from(document.querySelectorAll('#editor .editor-row,#editor .switch-row,#editor .editor-time,#editor .event-options,#editor .editor-note')).map(el=>({height:el.getBoundingClientRect().height,border:getComputedStyle(el).borderTopWidth,radius:getComputedStyle(el).borderRadius,icon:!!el.querySelector('svg[aria-hidden=true]')})));
+ assert.ok(rows.length>=8);for(const row of rows){assert.ok(row.height>=44&&row.icon,JSON.stringify(row));assert.equal(row.border,'1px');assert.equal(row.radius,'13px')}
+ await noOverflow(p);
  await capture(p,name+'-'+width+'-'+await p.locator('html').getAttribute('data-theme')+'-refined-editor');
  console.log('PASS refined editor',name,width,await p.locator('html').getAttribute('data-theme'));
 }
@@ -389,6 +392,12 @@ async function metadataRegression(engine,name,width){
  await p.locator('#importMode').selectOption('replace');p.once('dialog',d=>d.accept());await p.locator('#importBackup').setInputFiles({name:'metadata.json',mimeType:'application/json',buffer:bytes});await p.waitForFunction(()=>document.querySelector('#status').textContent.includes('Копия восстановлена'));assert.equal(await cards().count(),2);assert.deepEqual(errors,[]);await ctx.close();console.log('PASS birthdays, holidays, categories, safe links, place and v5 storage',name,width);
  }finally{root=after;await browser.close()}
 }
+
+async function premiumEditorEvidence(){
+ const browser=await chromium.launch({args:['--ignore-certificate-errors']});try{
+ for(const theme of ['light','dark'])for(const [label,dir] of [['before',resolve(process.argv[7])],['after',after]]){root=dir;const ctx=await browser.newContext({viewport:{width:393,height:852},deviceScaleFactor:1,ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU',reducedMotion:'reduce'});await ctx.addInitScript(theme=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme,haptic:false})),theme);const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p,'2026-12-12');await p.locator('#add').click();await p.waitForFunction(()=>!document.querySelector('#editor').classList.contains('sheet-enter'));await p.locator('#editor').evaluate(e=>e.scrollTop=0);await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:'qa-evidence/premium-editor-'+theme+'-'+label+'-393.png'});await ctx.close()}
+ }finally{root=after;await browser.close()}
+}
 async function metadataEvidence(){
  const browser=await chromium.launch({args:['--ignore-certificate-errors']});try{
  for(const [label,dir] of [['before',resolve(process.argv[6])],['after',after]]){root=dir;const ctx=await browser.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU',reducedMotion:'reduce'});await ctx.addInitScript(()=>localStorage.setItem('g-calendar.appearance.v1',JSON.stringify({theme:'light',haptic:false})));const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p,'2026-12-09');await p.locator('#add').click();await p.locator('#title').fill('Встреча');if(label==='after'){await p.locator('#eventDetails summary').click();await p.locator('#place').fill('Берлин, зал 2');await p.locator('#link').fill('https://example.com/meet')}await p.locator('#note').scrollIntoViewIfNeeded();await p.screenshot({path:'qa-evidence/metadata-'+label+'-393.png'});await ctx.close()}
@@ -420,7 +429,8 @@ async function contrastEvidence(){
 try{
  assert.ok(process.argv[5],'published 0.6.0+1 baseline required');
  assert.ok(process.argv[6],'published 0.6.0+2 baseline required');
- await contrastEvidence();await scopeEvidence();await metadataEvidence();
+ assert.ok(process.argv[7],'previous tested editor baseline required');
+ await contrastEvidence();await scopeEvidence();await metadataEvidence();await premiumEditorEvidence();
  root=before;const b=await chromium.launch({args:['--ignore-certificate-errors']});try{const ctx=await b.newContext({viewport:{width:393,height:852},ignoreHTTPSErrors:true,serviceWorkers:'block',locale:'ru-RU'});const p=await ctx.newPage();await p.goto(url);await waitReady(p);await setDate(p);await capture(p,'before-0.5.4-month');await p.locator('#jump').click();await capture(p,'before-0.5.4-date-dialog');await p.locator('#closeJump').click();await p.locator('#add').click();await capture(p,'before-0.5.4-editor');await ctx.close()}finally{await b.close()}
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await exercise(engine,name,w);
  for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']])for(const w of [320,360,393,430])await appearanceRegression(engine,name,w);
