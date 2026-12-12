@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateEvent,decodeEvents,encodeEvents,occursOn,eventsFor,monthEventCounts,shiftDay,timeline,searchEvents,editOccurrence,timeSegment,timeLabel} from '../calendar/core.mjs';
+import {validateEvent,decodeEvents,encodeEvents,occursOn,eventsFor,monthEventCounts,shiftDay,timeline,searchEvents,editOccurrence,timeSegment,timeLabel,eventPreset,safeEventLink,CATEGORIES,QUICK_CATEGORIES} from '../calendar/core.mjs';
 import {dayMarkers, draftSignature} from '../calendar/ui.mjs';
 import {validateState,nextState,undoState} from '../calendar/storage.mjs';
 import {makeBackup,readBackup,mergeBackup} from '../calendar/backup.mjs';
@@ -57,4 +57,24 @@ test('advanced schema and v4 backups roundtrip without unsafe downgrade',()=>{
  const x=e({repeat:'daily',excludedDates:['2026-12-10']}),y=e({id:'b',endDate:'2026-12-11',end:'01:00'});const old=nextState(state([e()]),0,[e({repeat:'daily'})],true);const next=nextState(old,1,[x,y],true);
  assert.equal(next.schema,3);assert.deepEqual(validateState(next),next);assert.equal(JSON.parse(encodeEvents([x,y])).version,4);assert.deepEqual(readBackup(makeBackup([x,y])),[x,y]);assert.throws(()=>decodeEvents(JSON.stringify({version:3,events:[x]})));assert.throws(()=>decodeEvents(JSON.stringify({version:3,events:[y]})));assert.throws(()=>validateState({...next,schema:2}));
  const undo=undoState(next,2);assert.equal(undo.schema,3);assert.deepEqual(undo.events,old.events);assert.throws(()=>nextState(next,1,[]));assert.throws(()=>mergeBackup([x],[{...x,excludedDates:['2026-12-11']}]));
+});
+
+test('birthday and holiday presets are annual and all day, no automatic official holiday claims',()=>{
+ for(const category of ['birthday','holiday']){const p=eventPreset(category);assert.deepEqual(p,{allDay:true,repeat:'yearly'});const x=e({date:'2026-12-09',category,...p});assert.equal(occursOn(x,'2027-12-09'),true);assert.equal(occursOn(x,'2027-12-10'),false);assert.equal(x.start,null);assert.equal(JSON.parse(encodeEvents([x])).version,5)}
+ assert.equal(eventPreset('work'),null);assert.equal(QUICK_CATEGORIES.length,5);assert.equal(Object.keys(CATEGORIES).length,10);
+});
+test('place and safe links survive search, edit, recurrence exceptions and export',()=>{
+ const x=e({repeat:'daily',place:'  Берлин, зал 2  ',link:'https://example.com/meet?q=123',category:'sport'});
+ assert.equal(x.place,'Берлин, зал 2');assert.equal(searchEvents([x],'зал 2','sport').length,1);assert.equal(searchEvents([x],'example.com').length,1);
+ const y=e({...x,id:'b',date:'2026-12-10',repeat:'none',title:'Новая встреча'});const n=editOccurrence([x],'a','2026-12-10',y);assert.deepEqual(readBackup(makeBackup(n)),n);assert.equal(n[1].link,x.link);assert.equal(n[0].place,x.place);
+ for(const p of [null,{},'x'.repeat(301)])assert.throws(()=>e({place:p}));
+ assert.equal(safeEventLink('https://example.com'),'https://example.com/');assert.equal(safeEventLink('http://example.com/'),'http://example.com/');
+ for(const url of ['javascript:alert(1)','data:text/html,x','file:///etc/passwd','//example.com','https://user:pass@example.com','https://example.com\\evil','https://example.com/\n','https://','https://example.com/ bad','https://example.com/'+ 'x'.repeat(2048),null,{}])assert.throws(()=>safeEventLink(url),String(url));
+ assert.equal(e({place:'   ',link:''}).place,undefined);assert.equal(e({place:'   ',link:''}).link,undefined);
+});
+test('schema4 migration and v5 backup protect new metadata from older clients',()=>{
+ const old=nextState(state([e()]),0,[e({repeat:'daily',excludedDates:['2026-12-10']})],true);const x=e({category:'family',place:'Дом',link:'https://example.com/'}),next=nextState(old,1,[x],true);
+ assert.equal(next.schema,4);assert.deepEqual(validateState(next),next);assert.equal(JSON.parse(encodeEvents([x])).version,5);assert.throws(()=>validateState({...next,schema:3}));assert.throws(()=>decodeEvents(JSON.stringify({version:4,events:[x]})));assert.throws(()=>decodeEvents(JSON.stringify({version:4,events:[e({place:'Дом'})]})));
+ const restored=undoState(next,2);assert.equal(restored.schema,4);assert.deepEqual(restored.events,old.events);assert.throws(()=>mergeBackup([x],[{...x,place:'Другое'}]));
+ for(const patch of [{place:'Дом'},{link:'https://example.com/'}])assert.notEqual(draftSignature({}),draftSignature(patch));
 });

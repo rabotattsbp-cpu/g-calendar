@@ -1,4 +1,4 @@
-import {decodeEvents,encodeEvents,isExtendedEvent,isAdvancedEvent,isMetadataEvent} from "./core.mjs?v=0.6.0+2";
+import {decodeEvents,encodeEvents,isExtendedEvent,isAdvancedEvent,isMetadataEvent} from "./core.mjs?v=0.6.0+3";
 export const LEGACY_KEY="g-calendar.events.v1";
 export const DATABASE="g-calendar-storage";
 const STORE="state",KEY="calendar",MAX_REVISION=Number.MAX_SAFE_INTEGER;
