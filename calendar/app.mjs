@@ -1,9 +1,10 @@
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel} from "./core.mjs?v=0.6.0+2";
-import {shiftDay} from "./core.mjs?v=0.6.0+2";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+2";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+2";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+2";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+2";
+import {mountSeason,createWinterRenderer} from "./seasonal.mjs?v=0.6.0+3";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink} from "./core.mjs?v=0.6.0+3";
+import {shiftDay} from "./core.mjs?v=0.6.0+3";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+3";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+3";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+3";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+3";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -16,10 +17,12 @@ function readAppearance(raw){try{const v=JSON.parse(raw);return {theme:["dark","
 let appearance={...appearanceDefault};try{appearance=readAppearance(localStorage.getItem(APPEARANCE_KEY))}catch{}
 const hapticAvailable=typeof navigator.vibrate==="function";
 let lastHaptic=-Infinity;
+let seasonalHandle=null,seasonalTheme=null;
+function applyWinter(theme){if(seasonalTheme===theme&&seasonalHandle&&!seasonalHandle.stats().disposed)return;seasonalHandle?.destroy();seasonalHandle=null;seasonalTheme=theme;try{seasonalHandle=mountSeason($("seasonCanvas"),createWinterRenderer(theme),{onError:()=>{$("seasonCanvas").hidden=true}});$("seasonCanvas").hidden=false}catch{$("seasonCanvas").hidden=true}}
 function applyAppearance(){
  const theme=appearance.theme==="system"?(appearanceMedia.matches?"dark":"light"):appearance.theme;
- document.documentElement.dataset.theme=theme;
- document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#EFF4F9":"#0a1424";
+ document.documentElement.dataset.theme=theme;applyWinter(theme);
+ document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#EFF4F9":"#101B29";
  $("themeChoice").value=appearance.theme;$("hapticChoice").disabled=!hapticAvailable;$("hapticChoice").checked=hapticAvailable&&appearance.haptic;
  $("hapticNote").textContent=hapticAvailable?"Короткий отклик при выборе и перелистывании. Зависит от устройства и системных настроек.":"Браузер не предоставляет вибрацию. Визуальный отклик работает.";
 }
@@ -41,7 +44,7 @@ function controls(){
  $("add").disabled=blocked||busy;for(const b of $("categoryChoices").querySelectorAll("button"))b.disabled=busy;for(const id of ["exportBackup","importBackup","importMode","chooseBackup"])$(id).disabled=blocked||busy;
  for(const el of document.querySelectorAll(".event,.slot"))el.disabled=blocked||busy;
  $("undoRestore").disabled=blocked||busy||snapshot?.rollback==null;
- for(const id of ["title","date","note","allDay","category","endDate","repeat","repeatUntil","scope","cancel","remove"])$(id).disabled=busy;syncExtended();
+ for(const id of ["title","date","note","allDay","category","endDate","repeat","repeatUntil","scope","place","link","cancel","remove"])$(id).disabled=busy;syncExtended();
  $("form").querySelector(".save").disabled=busy||blocked;toggleTime();
 }
 function notify(){try{channel?.postMessage({revision:snapshot.revision})}catch{}try{localStorage.setItem(SIGNAL,String(snapshot.revision))}catch{}}
@@ -71,7 +74,7 @@ function render(){
  const searching=query.trim().length>0;const filtering=cat!=="all";const day=eventsFor(filtered,selected);const shown=searching?filtered:day;$("selected").textContent=searching?"Результаты поиска ("+shown.length+")":format(selected,{weekday:"long",day:"numeric",month:"long"});
  $("agendaSummary").textContent=summaryText(shown.length)+(shown.some(e=>e.allDay)?" · "+shown.filter(e=>e.allDay).length+" на весь день":"");$("clearFilters").hidden=!searching&&cat==="all";
  $("events").replaceChildren();if(!shown.length){const copy=emptyAgenda(searching,filtering,blocked);const empty=node("div","empty empty-state");empty.append(uiIcon(copy.symbol==="⌕"?"search":"circle","empty-symbol"),node("strong","",copy.title),node("p","",copy.detail));$("events").append(empty)}
- for(const e of shown){const b=node("button","event cat-"+e.category),t=node("span","time",searching?(e.allDay?"Весь день":e.start+" – "+e.end):timeLabel(e,selected)),detail=node("span","detail"),title=node("strong","",e.title),tag=node("small","tag",CATEGORIES[e.category]+(searching?" · "+format(e.date,{day:"numeric",month:"short",year:"numeric"}):""));detail.append(title,tag);if(e.repeat)detail.append(node("small","event-series",REPEATS[e.repeat]+(e.repeatUntil?" · до "+format(e.repeatUntil,{day:"numeric",month:"short",year:"numeric"}):"")));if(e.endDate)detail.append(node("small","event-series",format(e.date,{day:"numeric",month:"short",year:"numeric"})+" — "+format(e.endDate,{day:"numeric",month:"short",year:"numeric"})));if(e.note)detail.append(node("small","",e.note));const arrow=uiIcon("right","event-arrow");b.append(t,detail,arrow);b.disabled=blocked||busy;b.onclick=()=>openEditor(e,searching?null:selected);$("events").append(b)}
+ for(const e of shown){const b=node("button","event cat-"+e.category),t=node("span","time",searching?(e.allDay?"Весь день":e.start+" – "+e.end):timeLabel(e,selected)),detail=node("span","detail"),title=node("strong","",e.title),tag=node("small","tag",CATEGORIES[e.category]+(searching?" · "+format(e.date,{day:"numeric",month:"short",year:"numeric"}):""));detail.append(title,tag);if(e.repeat)detail.append(node("small","event-series",REPEATS[e.repeat]+(e.repeatUntil?" · до "+format(e.repeatUntil,{day:"numeric",month:"short",year:"numeric"}):"")));if(e.endDate)detail.append(node("small","event-series",format(e.date,{day:"numeric",month:"short",year:"numeric"})+" — "+format(e.endDate,{day:"numeric",month:"short",year:"numeric"})));if(e.place)detail.append(node("small","event-series","Место: "+e.place));if(e.link)detail.append(node("small","event-series","Ссылка сохранена"));if(e.note)detail.append(node("small","",e.note));const arrow=uiIcon("right","event-arrow");b.append(t,detail,arrow);b.disabled=blocked||busy;b.onclick=()=>openEditor(e,searching?null:selected);$("events").append(b)}
  controls();renderTimeline(day,searching);
 }
 function renderTimeline(day,searching){const root=$("timeline"),previous=root.querySelector(".timeline-scroll"),keep=root.dataset.date===selected&&!root.hidden,top=keep?previous?.scrollTop??0:0,left=keep?previous?.scrollLeft??0:0;root.replaceChildren();root.dataset.date=selected;root.hidden=mode!=="day"||searching;if(root.hidden)return;root.append(node("h3","timeline-title","Шкала дня"));const sc=node("div","timeline-scroll"),body=node("div","timeline-body"),slots=timeline(day,selected);const lanes=slots.reduce((max,s)=>Math.max(max,s.lane+1),1);body.style.minWidth=Math.max(150,lanes*75)+"px";
@@ -87,10 +90,10 @@ function syncEditorNumbers(){for(const id of ["date","start","end"])numericValue
 function editorContext(){const d=$("date").value;$("editorContext").textContent=validDate(d)?format(d,{weekday:"long",day:"numeric",month:"long",year:"numeric"}):"Выбери дату";numericValue("date")}
 for(const id of ["date","start","end"])for(const event of ["input","change"])$(id).addEventListener(event,()=>numericValue(id));
 function toggleTime(){const a=$("allDay").checked;$("times").hidden=a;for(const id of ["start","end"]){$(id).disabled=a||busy;$(id).required=!a}}
-function syncExtended(){const repeat=$("repeat").value;
+function syncExtended(){const repeat=$("repeat").value;$("repeatSummary").textContent=REPEATS[repeat]??REPEATS.none;
  $("repeat").disabled=busy||$("scope").value==="single";$("repeatUntil").disabled=busy||repeat==="none";$("repeatHint").textContent=repeat==="monthly"||repeat==="yearly"?"Если такой даты нет, повтор пропускается.":repeat==="weekdays"?"Понедельник — пятница.":"";
 }
-function currentDraft(){return draftSignature({scope:$("scope").value,endDate:$("endDate").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value,title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}
+function currentDraft(){return draftSignature({place:$("place").value,link:$("link").value,scope:$("scope").value,endDate:$("endDate").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value,title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}
 const sheet=$("editor"),sheetHandle=$("sheetHandle"),sheetBackground=document.querySelector("main");
 let sheetDrag=null,sheetClosing=false,sheetTimer=null,sheetTransition=null,sheetPreviousInert=false;
 function resetSheetDrag(){
@@ -148,7 +151,7 @@ sheetHandle.addEventListener("pointerup",e=>{
 for(const event of ["pointercancel","lostpointercapture"])sheetHandle.addEventListener(event,e=>{if(sheetDrag?.id===e.pointerId)resetSheetDrag()});
 sheetHandle.addEventListener("click",e=>{if(e.detail!==0)return;requestEditorClose()});
 
-function openEditor(e=null,instance=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;occurrenceDate=e?.repeat&&instance&&occursOn(e,instance)?instance:null;$("scope").value="series";$("scopeRow").hidden=!occurrenceDate;$("scope").disabled=busy||!occurrenceDate;$("editorTitle").textContent=e?.repeat?"Редактирование серии":e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";$("endDate").value=e?.endDate??"";$("repeat").value=e?.repeat??"none";$("repeatUntil").value=e?.repeatUntil??"";$("eventOptions").open=!!(e?.repeat||e?.endDate);$("seriesNotice").hidden=!e?.repeat;$("seriesNotice").textContent="Изменения относятся ко всей серии. Ранее изменённые отдельные события остаются самостоятельными.";$("remove").textContent=e?.repeat?"Удалить всю серию":"Удалить событие";syncExtended();paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
+function openEditor(e=null,instance=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;occurrenceDate=e?.repeat&&instance&&occursOn(e,instance)?instance:null;$("scope").value="series";$("scopeRow").hidden=!occurrenceDate;$("scope").disabled=busy||!occurrenceDate;$("editorTitle").textContent=e?.repeat?"Редактирование серии":e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("place").value=e?.place??"";$("link").value=e?.link??"";$("eventDetails").open=!!(e?.place||e?.link);syncEventLink();$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";$("endDate").value=e?.endDate??"";$("repeat").value=e?.repeat??"none";$("repeatUntil").value=e?.repeatUntil??"";$("eventOptions").open=!!(e?.repeat||e?.endDate);$("seriesNotice").hidden=!e?.repeat;$("seriesNotice").textContent="Изменения относятся ко всей серии. Ранее изменённые отдельные события остаются самостоятельными.";$("remove").textContent=e?.repeat?"Удалить всю серию":"Удалить событие";syncExtended();paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
 $("scope").addEventListener("change",()=>{
  const original=events.find(e=>e.id===editing);if(!original?.repeat||!occurrenceDate)return;
  const single=$("scope").value==="single";
@@ -161,8 +164,11 @@ $("scope").addEventListener("change",()=>{
 });
 for(const [value,title] of Object.entries(REPEATS)){const option=node("option","",title);option.value=value;$("repeat").append(option)}
 $("repeat").addEventListener("change",()=>{if($("repeat").value==="none")$("repeatUntil").value="";syncExtended()});
-for(const [id,title] of Object.entries(CATEGORIES)){for(const target of ["category","filter"]){const o=node("option","",title);o.value=id;$(target).append(o)}const chip=node("button","category-chip cat-"+id,title);chip.type="button";chip.dataset.category=id;chip.onclick=()=>{$("category").value=id;paintCategories()};$("categoryChoices").append(chip)}
-$("category").onchange=paintCategories;$("date").onchange=editorContext;$("clearFilters").onclick=()=>{$("search").value="";$("filter").value="all";render()};
+for(const [id,title] of Object.entries(CATEGORIES)){for(const target of ["category","filter"]){const o=node("option","",title);o.value=id;$(target).append(o)}if(!QUICK_CATEGORIES.includes(id))continue;const chip=node("button","category-chip cat-"+id,title);chip.type="button";chip.dataset.category=id;chip.onclick=()=>{$("category").value=id;paintCategories()};$("categoryChoices").append(chip)}
+function syncEventLink(){const a=$("openEventLink");try{const url=safeEventLink($("link").value.trim());a.hidden=!url;if(url)a.href=url;else a.removeAttribute("href")}catch{a.hidden=true;a.removeAttribute("href")}}
+$("link").addEventListener("input",syncEventLink);
+$("category").onchange=()=>{paintCategories();const preset=eventPreset($("category").value);if(preset&&!editing){$("allDay").checked=true;$("repeat").value=preset.repeat;$("repeatUntil").value="";$("endDate").value="";$("eventOptions").open=true;toggleTime();syncExtended()}};
+$("date").onchange=editorContext;$("clearFilters").onclick=()=>{$("search").value="";$("filter").value="all";render()};
 // Virtual rows keep the entire supported year range scrollable without thousands of DOM nodes.
 const WHEEL_ROW=34,WHEEL_MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
 const wheelDate={day:1,month:1,year:2026};
@@ -309,7 +315,7 @@ modeNav.onclick=e=>{
  cancelModePreview();if(b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}
 };$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
 $("prev").onclick=e=>{if(move(-1))pulse(e)};$("next").onclick=e=>{if(move(1))pulse(e)};$("today").onclick=e=>{const d=localToday();if(d!==selected)pulse(e);select(d)};$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;
-$("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const single=$("scope").value==="single"&&!!occurrenceDate;const original=editing?events.find(x=>x.id===editing):null;if(editing&&!original)throw Error("Событие уже удалено");const e=validateEvent({id:single?crypto.randomUUID():editing??crypto.randomUUID(),excludedDates:single?undefined:original?.excludedDates,title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value,endDate:$("endDate").value||$("date").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});if(original?.repeat&&!confirm(single?"Изменить только выбранное повторение?":"Изменить всю серию событий?"))return;const target=!single&&editing&&occursOn(e,selected)?selected:e.date;await persist(single?editOccurrence(events,editing,occurrenceDate,e):editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(target)}catch(e){$("eventOptions").open=true;$("error").textContent=e.message}})};
+$("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const single=$("scope").value==="single"&&!!occurrenceDate;const original=editing?events.find(x=>x.id===editing):null;if(editing&&!original)throw Error("Событие уже удалено");const e=validateEvent({id:single?crypto.randomUUID():editing??crypto.randomUUID(),excludedDates:single?undefined:original?.excludedDates,place:$("place").value,link:$("link").value.trim(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value,endDate:$("endDate").value||$("date").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});if(original?.repeat&&!confirm(single?"Изменить только выбранное повторение?":"Изменить всю серию событий?"))return;const target=!single&&editing&&occursOn(e,selected)?selected:e.date;await persist(single?editOccurrence(events,editing,occurrenceDate,e):editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(target)}catch(e){$("eventOptions").open=true;$("error").textContent=e.message}})};
 $("editor").addEventListener("cancel",e=>{e.preventDefault();requestEditorClose()});
 $("remove").onclick=()=>{const single=$("scope").value==="single"&&!!occurrenceDate;if(sheetClosing||busy||!editing||!confirm(single?"Удалить только выбранное повторение?":events.find(e=>e.id===editing)?.repeat?"Удалить всю серию и все её повторения? Отдельно изменённые события останутся.":"Удалить событие?"))return;void operation(async()=>{try{await persist(single?editOccurrence(events,editing,occurrenceDate):events.filter(e=>e.id!==editing));closeSheetNow();render()}catch(e){$("error").textContent=e.message}})};
 window.addEventListener("storage",e=>{if(e.key===SIGNAL||e.key===null)void refresh();if(e.key===LEGACY_KEY&&snapshot)status("Старое приложение изменило прежнее хранилище. Эти изменения не перенесены автоматически; закрой старую версию.")});

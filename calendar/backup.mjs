@@ -1,4 +1,4 @@
-import {decodeEvents,encodeEvents} from "./core.mjs?v=0.6.0+2";
+import {decodeEvents,encodeEvents} from "./core.mjs?v=0.6.0+3";
 export const MAX_BACKUP_BYTES=32*1024*1024;
 const normalized=events=>decodeEvents(encodeEvents(events));
 export function makeBackup(events,now=new Date()){

@@ -1,0 +1,31 @@
+name: GC Winter 03 lifecycle preparation
+on:
+  push:
+    branches: [qa/gc-winter-03-runtime]
+permissions:
+  contents: read
+jobs:
+  lifecycle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          set -euo pipefail
+          node --check calendar/seasonal.mjs
+          node --check calendar-qa/season-lifecycle.mjs
+          npm ci --prefix calendar-qa --ignore-scripts --no-audit --no-fund --omit=optional --registry=https://registry.npmjs.org/
+          node -e 'for (const n of ["playwright","playwright-core"]) if (require("./calendar-qa/node_modules/"+n+"/package.json").version!=="1.51.1") process.exit(1)'
+          image=mcr.microsoft.com/playwright@sha256:146d046a8d79a1b3a87596c4457b0b1c47f811bf4fc2cc1b99e873ae7f1cbbbd
+          docker pull --platform linux/amd64 "$image"
+          test "$(docker image inspect "$image" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = 'sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 linux amd64'
+          network="g-calendar-winter-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker network create --driver bridge --internal "$network"
+          trap 'docker network rm "$network" >/dev/null' EXIT
+          test "$(docker network inspect "$network" --format '{{.Internal}}')" = true
+          docker run --rm --init --pull never --platform linux/amd64 --network "$network" --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" --shm-size=1g --workdir /work --env HOME=/tmp --env LANG=C.UTF-8 --env PLAYWRIGHT_BROWSERS_PATH=/ms-playwright --mount "type=bind,src=$GITHUB_WORKSPACE/calendar-qa,dst=/work/calendar-qa,readonly" --mount "type=bind,src=$GITHUB_WORKSPACE/calendar,dst=/work/calendar,readonly" --entrypoint node sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 calendar-qa/season-lifecycle.mjs

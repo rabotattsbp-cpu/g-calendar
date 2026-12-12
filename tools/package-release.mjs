@@ -2,7 +2,7 @@ import {readFile,lstat,readdir,mkdir,writeFile,rm,realpath} from 'node:fs/promis
 import {resolve,dirname,join,basename} from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-export const ASSETS=Object.freeze(['app.mjs','backup.mjs','core.mjs','icon.svg','index.html','manifest.webmanifest','storage.mjs','style.css','sw.js','ui.mjs','update.mjs']);
+export const ASSETS=Object.freeze(['app.mjs','backup.mjs','core.mjs','icon.svg','index.html','manifest.webmanifest','seasonal.mjs','storage.mjs','style.css','sw.js','ui.mjs','update.mjs']);
 const versionPattern=/^\d+\.\d+\.\d+(?:\+[1-9]\d*)?$/;
 const digest=b=>createHash('sha256').update(b).digest('hex');
 const fail=message=>{throw new Error(message)};
