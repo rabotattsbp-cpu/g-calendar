@@ -305,3 +305,26 @@ body{position:relative;isolation:isolate}
 #seasonCanvas{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(100%,680px);height:230px;pointer-events:none;z-index:0;display:block}
 #seasonCanvas[hidden]{display:none}
 main{position:relative;z-index:1}
+
+/* Compact event sheet: iPhone portrait, preserve native inputs and accessible targets. */
+#editor .switch-row,:root[data-theme=light] #editor .switch-row{background:transparent;border:0;box-shadow:none;border-radius:0;min-height:44px}
+#editor .switch-row:focus-within{outline:2px solid var(--blue);outline-offset:-2px;border-radius:12px}
+#editor #times>label.editor-time{grid-template-rows:minmax(44px,auto);padding:0 11px;margin:0;min-height:44px}
+#editor .editor-time .editor-icon{grid-row:1;align-self:center;margin:0}
+#editor .editor-time .numeric-field{grid-row:1;min-height:44px}
+@media(max-width:480px){
+ #editor{--field-height:46px;padding-top:6px;padding-bottom:max(8px,env(safe-area-inset-bottom))}
+ #editor #sheetHandle{height:48px;min-height:48px;margin:-10px auto -10px}
+ #editor .sectionhead{margin-bottom:0}
+ #editor .editor-context{margin:0 0 6px;line-height:18px}
+ #editor label{margin:5px 0;gap:3px}
+ #editor .editor-row{margin:5px 0;min-height:44px}
+ #editor .category-choices{margin:0 0 5px}
+ #editor .event-options{margin:5px 0}
+ #editor .event-options summary{min-height:44px;gap:8px}
+ #editor .editor-note{margin:5px 0;padding:5px 11px;gap:0 8px}
+ #editor .editor-note textarea{min-height:44px;height:44px}
+ #editor #error:empty{display:none}
+ #editor .editor-actions,:root[data-theme=light] #editor .editor-actions{padding-top:4px;padding-bottom:0}
+ #editor .editor-actions .save,#editor .editor-actions .danger{min-height:44px;margin-top:4px}
+}
