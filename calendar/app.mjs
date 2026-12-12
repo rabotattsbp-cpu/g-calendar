@@ -1,3 +1,4 @@
+import {mountSeason,createWinterRenderer} from "./seasonal.mjs?v=0.6.0+3";
 import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink} from "./core.mjs?v=0.6.0+3";
 import {shiftDay} from "./core.mjs?v=0.6.0+3";
 import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+3";
@@ -16,10 +17,12 @@ function readAppearance(raw){try{const v=JSON.parse(raw);return {theme:["dark","
 let appearance={...appearanceDefault};try{appearance=readAppearance(localStorage.getItem(APPEARANCE_KEY))}catch{}
 const hapticAvailable=typeof navigator.vibrate==="function";
 let lastHaptic=-Infinity;
+let seasonalHandle=null,seasonalTheme=null;
+function applyWinter(theme){if(seasonalTheme===theme&&seasonalHandle&&!seasonalHandle.stats().disposed)return;seasonalHandle?.destroy();seasonalHandle=null;seasonalTheme=theme;try{seasonalHandle=mountSeason($("seasonCanvas"),createWinterRenderer(theme),{onError:()=>{$("seasonCanvas").hidden=true}});$("seasonCanvas").hidden=false}catch{$("seasonCanvas").hidden=true}}
 function applyAppearance(){
  const theme=appearance.theme==="system"?(appearanceMedia.matches?"dark":"light"):appearance.theme;
- document.documentElement.dataset.theme=theme;
- document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#EFF4F9":"#0a1424";
+ document.documentElement.dataset.theme=theme;applyWinter(theme);
+ document.querySelector('meta[name="theme-color"]').content=theme==="light"?"#EFF4F9":"#101B29";
  $("themeChoice").value=appearance.theme;$("hapticChoice").disabled=!hapticAvailable;$("hapticChoice").checked=hapticAvailable&&appearance.haptic;
  $("hapticNote").textContent=hapticAvailable?"Короткий отклик при выборе и перелистывании. Зависит от устройства и системных настроек.":"Браузер не предоставляет вибрацию. Визуальный отклик работает.";
 }

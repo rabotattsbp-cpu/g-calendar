@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium,webkit} from 'playwright';
-const source=await readFile(new URL('../seasonal/season-runtime.mjs',import.meta.url),'utf8');
+const source=await readFile(new URL('../calendar/seasonal.mjs',import.meta.url),'utf8');
 let passed=0;
 function check(name,condition,detail){assert.ok(condition,name+' '+JSON.stringify(detail??''));passed++;console.log('PASS',name)}
 for(const [engine,name] of [[chromium,'chromium'],[webkit,'webkit']]){

@@ -298,3 +298,10 @@ body.event-sheet-open{overflow:hidden;overscroll-behavior:none}
 #editor .editor-actions .save,:root[data-theme=light] #editor .editor-actions .save{background:var(--editor-save);border:1px solid var(--editor-stroke);box-shadow:none;border-radius:13px;font-weight:650;font-size:16px;color:var(--white)}
 #editor .editor-row input:focus-visible,#editor .editor-time input:focus-visible,#editor .editor-note textarea:focus-visible{outline-offset:-2px}
 @media(max-width:350px){#editor .editor-row,#editor .switch-row,#editor #times>label.editor-time{padding-inline:8px;gap:6px}#editor .editor-label{font-size:13px}#editor .editor-row #dateValue{font-size:12px}#editor .editor-time .numeric-value{font-size:19px}}
+
+/* GC Winter 03 — isolated background only. No layout or input changes. */
+body{position:relative;isolation:isolate}
+:root[data-theme=dark] body{background:#101B29}
+#seasonCanvas{position:absolute;top:0;left:50%;transform:translateX(-50%);width:min(100%,680px);height:230px;pointer-events:none;z-index:0;display:block}
+#seasonCanvas[hidden]{display:none}
+main{position:relative;z-index:1}

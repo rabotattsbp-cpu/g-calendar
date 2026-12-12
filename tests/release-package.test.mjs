@@ -8,7 +8,7 @@ const source=resolve('calendar'),version='0.6.0+3';
 async function fixture(fn){const root=await mkdtemp(join(tmpdir(),'g-cal-'));try{const dir=join(root,'src');await cp(source,dir,{recursive:true});await fn(dir,root)}finally{await rm(root,{recursive:true,force:true})}}
 test('reproducible allowlisted package; byte hashes agree',()=>fixture(async(dir,root)=>{
  const a=await packageRelease(dir,join(root,'a'),version),b=await packageRelease(dir,join(root,'b'),version);
- assert.deepEqual(a,b);assert.equal(a.files.length,11);assert.deepEqual((await readdir(join(root,'a','calendar'))).sort(),[...ASSETS].sort());
+ assert.deepEqual(a,b);assert.equal(a.files.length,12);assert.deepEqual((await readdir(join(root,'a','calendar'))).sort(),[...ASSETS].sort());
  for(const n of ASSETS)assert.deepEqual(await readFile(join(dir,n)),await readFile(join(root,'a','calendar',n)));
 }));
 test('reject extra file including private docs',()=>fixture(async(dir,root)=>{await writeFile(join(dir,'ROADMAP.md'),'private');await assert.rejects(packageRelease(dir,join(root,'out'),version),/Unexpected/);assert.ok(!(await readdir(root)).includes('out'))}));
@@ -29,3 +29,5 @@ test('reject previously published build and malformed build identifiers',()=>fix
 test('previous published build cannot pass as current build',()=>fixture(async dir=>{await assert.rejects(inspect(dir,'0.6.0+1'),/version mismatch/)}));
 
 test('previous advanced build cannot pass as current build',()=>fixture(async dir=>{await assert.rejects(inspect(dir,'0.6.0+2'),/version mismatch/)}));
+
+test('winter module required in atomic offline cache',()=>fixture(async dir=>{const p=join(dir,'sw.js');await writeFile(p,(await readFile(p,'utf8')).replace(',"./seasonal.mjs?v='+version+'"',''));await assert.rejects(inspect(dir,version),/Cache asset mismatch/)}));

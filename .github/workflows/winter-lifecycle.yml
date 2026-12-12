@@ -17,7 +17,7 @@ jobs:
           node-version: '22'
       - run: |
           set -euo pipefail
-          node --check seasonal/season-runtime.mjs
+          node --check calendar/seasonal.mjs
           node --check calendar-qa/season-lifecycle.mjs
           npm ci --prefix calendar-qa --ignore-scripts --no-audit --no-fund --omit=optional --registry=https://registry.npmjs.org/
           node -e 'for (const n of ["playwright","playwright-core"]) if (require("./calendar-qa/node_modules/"+n+"/package.json").version!=="1.51.1") process.exit(1)'
@@ -28,4 +28,4 @@ jobs:
           docker network create --driver bridge --internal "$network"
           trap 'docker network rm "$network" >/dev/null' EXIT
           test "$(docker network inspect "$network" --format '{{.Internal}}')" = true
-          docker run --rm --init --pull never --platform linux/amd64 --network "$network" --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" --shm-size=1g --workdir /work --env HOME=/tmp --env LANG=C.UTF-8 --env PLAYWRIGHT_BROWSERS_PATH=/ms-playwright --mount "type=bind,src=$GITHUB_WORKSPACE/calendar-qa,dst=/work/calendar-qa,readonly" --mount "type=bind,src=$GITHUB_WORKSPACE/seasonal,dst=/work/seasonal,readonly" --entrypoint node sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 calendar-qa/season-lifecycle.mjs
+          docker run --rm --init --pull never --platform linux/amd64 --network "$network" --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" --shm-size=1g --workdir /work --env HOME=/tmp --env LANG=C.UTF-8 --env PLAYWRIGHT_BROWSERS_PATH=/ms-playwright --mount "type=bind,src=$GITHUB_WORKSPACE/calendar-qa,dst=/work/calendar-qa,readonly" --mount "type=bind,src=$GITHUB_WORKSPACE/calendar,dst=/work/calendar,readonly" --entrypoint node sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 calendar-qa/season-lifecycle.mjs
