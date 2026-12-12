@@ -1,4 +1,4 @@
-import {validDate,CATEGORIES,occursOn} from "./core.mjs?v=0.6.0+3";
+import {validDate,CATEGORIES,occursOn} from "./core.mjs?v=0.6.0+4";
 export function dayMarkers(events,dates=events.map(e=>e.date)){
  const map=new Map(),visible=[...new Set(dates)].filter(validDate).sort(),keys=new Set(visible);
  const add=(e,d)=>{let v=map.get(d);if(!v){v={count:0,categories:[]};map.set(d,v)}v.count++;if(!v.categories.includes(e.category))v.categories.push(e.category)};
