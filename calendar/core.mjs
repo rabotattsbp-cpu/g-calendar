@@ -4,7 +4,10 @@ const pad=n=>String(n).padStart(2,"0");
 export function localToday(d=new Date()){return String(d.getFullYear()).padStart(4,"0")+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate())}
 export function shiftMonth(y,m,delta){if(!Number.isInteger(y)||!Number.isInteger(m)||!Number.isInteger(delta)||y<1900||y>9999||m<1||m>12)return null;const n=y*12+m-1+delta;const yy=Math.floor(n/12);return yy<1900||yy>9999?null:[yy,n%12+1]}
 export function monthGrid(y,m){if(!shiftMonth(y,m,0))throw Error("Некорректный месяц");const first=new Date(Date.UTC(y,m-1,1));const offset=(first.getUTCDay()+6)%7;return Array.from({length:42},(_,i)=>{const d=new Date(Date.UTC(y,m-1,1-offset+i));const key=String(d.getUTCFullYear()).padStart(4,"0")+"-"+pad(d.getUTCMonth()+1)+"-"+pad(d.getUTCDate());return {key,day:d.getUTCDate(),inMonth:d.getUTCMonth()===m-1&&d.getUTCFullYear()===y,valid:validDate(key)}})}
-export const CATEGORIES=Object.freeze({general:"Общее",work:"Работа",personal:"Личное",health:"Здоровье",study:"Учёба"});
+export const CATEGORIES=Object.freeze({general:"Общее",work:"Работа",personal:"Личное",health:"Здоровье",study:"Учёба",family:"Семья",sport:"Спорт",travel:"Поездки",birthday:"День рождения",holiday:"Праздник"});
+export const QUICK_CATEGORIES=Object.freeze(["general","work","personal","health","study"]);
+export function safeEventLink(value){if(value===undefined||value==="")return "";if(typeof value!=="string"||value.length>2048||/[\\\u0000-\u0020\u007f]/u.test(value)||!/^https?:\/\//i.test(value))throw Error("Введите корректную ссылку http или https");let u;try{u=new URL(value)}catch{throw Error("Некорректная ссылка")}if(!u.hostname||u.username||u.password||!["https:","http:"].includes(u.protocol)||u.href.length>2048)throw Error("Некорректная ссылка");return u.href}
+export function eventPreset(category){return category==="birthday"||category==="holiday"?{allDay:true,repeat:"yearly"}:null}
 const timeOK=s=>typeof s==="string"&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s);
 export function shiftDay(date,count){if(!validDate(date)||!Number.isInteger(count))return null;const d=new Date(date+"T00:00:00Z");d.setUTCDate(d.getUTCDate()+count);if(!Number.isFinite(+d))return null;const s=d.toISOString().slice(0,10);return validDate(s)?s:null}
 export function weekGrid(date){if(!validDate(date))throw Error("Некорректная дата");const offset=(new Date(date+"T00:00:00Z").getUTCDay()+6)%7;return Array.from({length:7},(_,i)=>shiftDay(date,i-offset))}
@@ -33,8 +36,11 @@ export function validateEvent(e){
   if(!Array.isArray(e.excludedDates)||e.excludedDates.length>10000||!result.repeat||e.excludedDates.some(d=>!baseOccursOn(result,d))||new Set(e.excludedDates).size!==e.excludedDates.length)throw Error("Некорректные исключения серии: даты должны соответствовать повторению");
   if(e.excludedDates.length)result.excludedDates=[...e.excludedDates].sort();
  }
+ if(e.place!==undefined){if(typeof e.place!=="string"||e.place.length>300)throw Error("Место — до 300 символов");const place=e.place.trim();if(place)result.place=place}
+ const link=safeEventLink(e.link);if(link)result.link=link;
  return result;
 }
+export const isMetadataEvent=e=>!!(e.place||e.link||!QUICK_CATEGORIES.includes(e.category));
 export const isExtendedEvent=e=>!!(e.repeat||e.endDate||e.repeatUntil);
 export const isAdvancedEvent=e=>!!(e.excludedDates?.length||(!e.allDay&&e.endDate));
 export function excludeOccurrence(event,date){const e=validateEvent(event);if(!e.repeat||!occursOn(e,date))throw Error("Повторение не найдено");return validateEvent({...e,excludedDates:[...(e.excludedDates??[]),date]})}
@@ -46,11 +52,11 @@ export function editOccurrence(events,id,date,replacement=null){
 }
 export function decodeEvents(raw){
  if(raw===null)return [];const v=JSON.parse(raw);
- if(!v||![1,2,3,4].includes(v.version)||!Array.isArray(v.events))throw Error("Неизвестный формат данных");
- const a=v.events.map(e=>{if(v.version>=2&&(typeof e?.allDay!=="boolean"||typeof e?.category!=="string"||!Object.hasOwn(CATEGORIES,e.category)))throw Error("Повреждён формат событий");const n=validateEvent(e);if(v.version<3&&isExtendedEvent(n))throw Error("Расширенное событие требует формат v3");if(v.version<4&&isAdvancedEvent(n))throw Error("Исключения и события с временем требуют формат v4");return n});
+ if(!v||![1,2,3,4,5].includes(v.version)||!Array.isArray(v.events))throw Error("Неизвестный формат данных");
+ const a=v.events.map(e=>{if(v.version>=2&&(typeof e?.allDay!=="boolean"||typeof e?.category!=="string"||!Object.hasOwn(CATEGORIES,e.category)))throw Error("Повреждён формат событий");const n=validateEvent(e);if(v.version<3&&isExtendedEvent(n))throw Error("Расширенное событие требует формат v3");if(v.version<4&&isAdvancedEvent(n))throw Error("Исключения и события с временем требуют формат v4");if(v.version<5&&isMetadataEvent(n))throw Error("Расширенные категории, место и ссылка требуют формат v5");return n});
  if(new Set(a.map(e=>e.id)).size!==a.length)throw Error("Повторяющиеся ID");return a;
 }
-export function encodeEvents(events){const a=events.map(validateEvent),raw=JSON.stringify({version:a.some(isAdvancedEvent)?4:a.some(isExtendedEvent)?3:2,events:a});decodeEvents(raw);return raw}
+export function encodeEvents(events){const a=events.map(validateEvent),raw=JSON.stringify({version:a.some(isMetadataEvent)?5:a.some(isAdvancedEvent)?4:a.some(isExtendedEvent)?3:2,events:a});decodeEvents(raw);return raw}
 const dayOrder=(a,b)=>Number(b.allDay)-Number(a.allDay)||(a.start??"").localeCompare(b.start??"")||(a.end??"").localeCompare(b.end??"")||a.id.localeCompare(b.id);
 const order=(a,b)=>a.date.localeCompare(b.date)||dayOrder(a,b);
 // A series remains one stored event. Civil-date arithmetic avoids DST drift.
@@ -92,7 +98,7 @@ export function monthEventCounts(events,year){
  return counts;
 }
 export function eventsFor(events,date){return events.filter(e=>occursOn(e,date)).sort((a,b)=>Number(b.allDay)-Number(a.allDay)||(a.allDay?0:timeSegment(a,date).start-timeSegment(b,date).start||timeSegment(a,date).end-timeSegment(b,date).end)||a.id.localeCompare(b.id))}
-export function searchEvents(events,query,category="all"){const q=query.trim().toLocaleLowerCase("ru");return events.filter(e=>(category==="all"||e.category===category)&&(!q||[e.title,e.note,e.date,e.endDate??"",e.repeatUntil??"",REPEATS[e.repeat??"none"],CATEGORIES[e.category]].some(s=>s.toLocaleLowerCase("ru").includes(q)))).sort(order)}
+export function searchEvents(events,query,category="all"){const q=query.trim().toLocaleLowerCase("ru");return events.filter(e=>(category==="all"||e.category===category)&&(!q||[e.title,e.note,e.place??"",e.link??"",e.date,e.endDate??"",e.repeatUntil??"",REPEATS[e.repeat??"none"],CATEGORIES[e.category]].some(s=>s.toLocaleLowerCase("ru").includes(q)))).sort(order)}
 const minutes=s=>Number(s.slice(0,2))*60+Number(s.slice(3,5));
 export function timeSegment(e,date=e.date){return {start:e.endDate&&date>e.date?0:minutes(e.start),end:e.endDate&&date<e.endDate?1440:minutes(e.end)}}
 export function timeLabel(e,date){if(e.allDay)return "Весь день";const fmt=n=>pad(Math.floor(n/60))+":"+pad(n%60);const t=timeSegment(e,date);return fmt(t.start)+" – "+fmt(t.end)}
