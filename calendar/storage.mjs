@@ -1,19 +1,19 @@
-import {decodeEvents,encodeEvents,isExtendedEvent} from "./core.mjs?v=0.6.0+1";
+import {decodeEvents,encodeEvents,isExtendedEvent,isAdvancedEvent} from "./core.mjs?v=0.6.0+2";
 export const LEGACY_KEY="g-calendar.events.v1";
 export const DATABASE="g-calendar-storage";
 const STORE="state",KEY="calendar",MAX_REVISION=Number.MAX_SAFE_INTEGER;
 export function normalizeEvents(events){return decodeEvents(encodeEvents(events))}
 export function validateState(value){
- if(!value||![1,2].includes(value.schema)||!Number.isSafeInteger(value.revision)||value.revision<0||!Array.isArray(value.events))throw Error("Повреждённое или неизвестное хранилище");
- const events=decodeEvents(JSON.stringify({version:value.schema===2?3:2,events:value.events}));
- const rollback=value.rollback===null?null:decodeEvents(JSON.stringify({version:value.schema===2?3:2,events:value.rollback}));
+ if(!value||![1,2,3].includes(value.schema)||!Number.isSafeInteger(value.revision)||value.revision<0||!Array.isArray(value.events))throw Error("Повреждённое или неизвестное хранилище");
+ const events=decodeEvents(JSON.stringify({version:value.schema===3?4:value.schema===2?3:2,events:value.events}));
+ const rollback=value.rollback===null?null:decodeEvents(JSON.stringify({version:value.schema===3?4:value.schema===2?3:2,events:value.rollback}));
  return {schema:value.schema,revision:value.revision,events,rollback};
 }
 export function nextState(current,expected,events,keepRollback=false){
  const old=validateState(current);
  if(old.revision!==expected)throw Error("Данные изменились в другой вкладке. Обнови данные и повтори действие.");
  if(old.revision>=MAX_REVISION)throw Error("Исчерпан номер ревизии");
- const normalized=normalizeEvents(events);return {schema:old.schema===2||normalized.some(isExtendedEvent)?2:1,revision:old.revision+1,events:normalized,rollback:keepRollback?old.events:null};
+ const normalized=normalizeEvents(events);return {schema:old.schema===3||normalized.some(isAdvancedEvent)?3:old.schema===2||normalized.some(isExtendedEvent)?2:1,revision:old.revision+1,events:normalized,rollback:keepRollback?old.events:null};
 }
 export function undoState(current,expected){
  const old=validateState(current);
@@ -43,7 +43,7 @@ export async function openStorage(legacyReader=()=>localStorage.getItem(LEGACY_K
   await transaction(db,"readwrite",raw=>{
    if(raw!==undefined)return {value:validateState(raw),write:false};
    // Read old data only if the database has no state. Preserve original legacy bytes.
-   const events=decodeEvents(legacyReader());return {value:{schema:events.some(isExtendedEvent)?2:1,revision:0,events,rollback:null},write:true};
+   const events=decodeEvents(legacyReader());return {value:{schema:events.some(isAdvancedEvent)?3:events.some(isExtendedEvent)?2:1,revision:0,events,rollback:null},write:true};
   });
  }catch(e){db.close();throw e}
  return {
