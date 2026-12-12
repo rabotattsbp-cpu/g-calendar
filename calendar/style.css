@@ -328,3 +328,18 @@ main{position:relative;z-index:1}
  #editor .editor-actions,:root[data-theme=light] #editor .editor-actions{padding-top:4px;padding-bottom:0}
  #editor .editor-actions .save,#editor .editor-actions .danger{min-height:44px;margin-top:4px}
 }
+
+/* Event operations are tucked away in an existing-event-only disclosure. */
+#editor .event-transfer{margin:5px 0;padding:0 11px;border:1px solid var(--editor-stroke);border-radius:13px;background:var(--editor-fill)}
+#editor .event-transfer[hidden]{display:none}
+#editor .event-transfer summary{display:flex;align-items:center;min-height:44px;cursor:pointer;color:var(--white);font-size:14px;font-weight:500;list-style:none}
+#editor .event-transfer summary::-webkit-details-marker{display:none}
+#editor .event-transfer summary::after{content:"";margin-left:auto;width:8px;height:8px;border-right:1.6px solid var(--muted);border-bottom:1.6px solid var(--muted);transform:rotate(-45deg)}
+#editor .event-transfer[open] summary::after{transform:rotate(45deg)}
+#editor .event-transfer p{font-size:12px;line-height:1.45}
+#editor .transfer-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0}
+#editor .transfer-buttons button{min-height:44px;min-width:0;padding-inline:4px}
+#editor #transferError{color:var(--white)}
+#editor #transferError:empty{display:none}
+.conflict-notice,.event .event-conflict{font-size:12px;line-height:1.4;color:#FFD69A}
+:root[data-theme=light] .conflict-notice,:root[data-theme=light] .event .event-conflict{color:#805416}

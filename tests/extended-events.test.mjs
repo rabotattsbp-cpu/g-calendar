@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateEvent,decodeEvents,encodeEvents,occursOn,eventsFor,monthEventCounts,shiftDay,timeline,searchEvents,editOccurrence,timeSegment,timeLabel,eventPreset,safeEventLink,CATEGORIES,QUICK_CATEGORIES} from '../calendar/core.mjs';
+import {validateEvent,decodeEvents,encodeEvents,occursOn,eventsFor,monthEventCounts,shiftDay,timeline,searchEvents,editOccurrence,timeSegment,timeLabel,eventPreset,safeEventLink,CATEGORIES,QUICK_CATEGORIES,transferEvent,conflictIdsOnDay} from '../calendar/core.mjs';
 import {dayMarkers, draftSignature} from '../calendar/ui.mjs';
 import {validateState,nextState,undoState} from '../calendar/storage.mjs';
 import {makeBackup,readBackup,mergeBackup} from '../calendar/backup.mjs';
@@ -77,4 +77,25 @@ test('schema4 migration and v5 backup protect new metadata from older clients',(
  assert.equal(next.schema,4);assert.deepEqual(validateState(next),next);assert.equal(JSON.parse(encodeEvents([x])).version,5);assert.throws(()=>validateState({...next,schema:3}));assert.throws(()=>decodeEvents(JSON.stringify({version:4,events:[x]})));assert.throws(()=>decodeEvents(JSON.stringify({version:4,events:[e({place:'Дом'})]})));
  const restored=undoState(next,2);assert.equal(restored.schema,4);assert.deepEqual(restored.events,old.events);assert.throws(()=>mergeBackup([x],[{...x,place:'Другое'}]));
  for(const patch of [{place:'Дом'},{link:'https://example.com/'}])assert.notEqual(draftSignature({}),draftSignature(patch));
+});
+
+test('copy and move preserve metadata, ID semantics and multi-day span',()=>{
+ const x=e({date:'2026-12-31',endDate:'2027-01-02',place:'Зал',link:'https://example.com/',note:'Запись',category:'sport'});
+ const c=transferEvent([x],'a',null,'2027-02-28','copy','b');assert.equal(c.events.length,2);assert.deepEqual(c.events[0],x);assert.deepEqual(c.event,{...x,id:'b',date:'2027-02-28',endDate:'2027-03-02'});
+ const m=transferEvent(c.events,'a',null,'2027-01-05','move');assert.equal(m.events.length,2);assert.equal(m.event.id,'a');assert.equal(m.event.endDate,'2027-01-07');assert.deepEqual(readBackup(makeBackup(m.events)),m.events);
+ assert.throws(()=>transferEvent([x],'a',null,'9999-12-31','copy','b'));assert.throws(()=>transferEvent([x],'a',null,x.date,'move'));assert.throws(()=>transferEvent([x],'a',null,'2027-01-01','copy','a'));assert.throws(()=>transferEvent([x],'missing',null,x.date,'copy','b'));
+});
+test('copy series occurrence does not change series; move excludes only chosen occurrence',()=>{
+ const x=e({repeat:'daily',repeatUntil:'2026-12-15',excludedDates:['2026-12-10']});
+ const c=transferEvent([x],'a','2026-12-11','2026-12-20','copy','b');assert.deepEqual(c.events[0],x);assert.equal(c.event.repeat,undefined);
+ const m=transferEvent(c.events,'a','2026-12-12','2026-12-21','move','c');assert.deepEqual(m.events[0].excludedDates,['2026-12-10','2026-12-12']);assert.equal(occursOn(m.events[0],'2026-12-13'),true);assert.equal(m.event.repeat,undefined);
+ assert.throws(()=>transferEvent([x],'a','2026-12-10','2026-12-20','move','b'));assert.throws(()=>transferEvent([x],'a',null,'2026-12-20','copy','b'));
+ const n=nextState(state([x].map(y=>e())),0,m.events);assert.deepEqual(validateState(n).events,m.events);
+});
+test('day conflict sweep handles boundaries, nested intervals, recurrence, midnight and all-day',()=>{
+ const a=e({id:'a',start:'09:00',end:'12:00'}),b=e({id:'b',start:'09:30',end:'10:00'}),c=e({id:'c',start:'10:30',end:'11:00'}),d=e({id:'d',start:'12:00',end:'13:00'}),z=e({id:'z',allDay:true});
+ assert.deepEqual([...conflictIdsOnDay([a,b,c,d,z],a.date)].sort(),['a','b','c']);
+ const overnight=e({id:'o',date:'2026-12-08',start:'22:00',endDate:'2026-12-09',end:'10:00'});assert.deepEqual([...conflictIdsOnDay([overnight,b,d],a.date)].sort(),['b','o']);
+ const series=e({id:'s',repeat:'daily',excludedDates:['2026-12-10']});assert.equal(conflictIdsOnDay([series,e({id:'t',date:'2026-12-10'})],'2026-12-10').size,0);
+ assert.equal(conflictIdsOnDay([a,b],'bad').size,0);
 });
