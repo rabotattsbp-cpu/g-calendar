@@ -113,11 +113,15 @@ function animateDisclosure(el,state){
  if(!target&&body.contains(document.activeElement))el.querySelector("summary").focus({preventScroll:true});
  body.inert=!target;state.target=target;
  if(Math.abs(from-to)<1){settleDisclosure(el,target);return}
- const motion={frame:0,start:null},duration=target?320:270;state.animation=motion;
+ const motion={frame:0,last:null,elapsed:0},duration=target?320:270;state.animation=motion;
  function step(now){
   if(state.animation!==motion)return;
-  if(motion.start===null)motion.start=now;
-  const p=Math.min(1,Math.max(0,(now-motion.start)/duration)),eased=target?1-Math.pow(1-p,3):p*p*(3-2*p);
+  // A slow WebKit layout or resumed tab must not consume the entire animation in one frame.
+  // Advance at most two 60 Hz frames at a time; under load prefer a slightly longer
+  // transition to an abrupt jump. Keep the full motion and the actual final geometry.
+  if(motion.last!==null)motion.elapsed+=Math.min(32,Math.max(0,now-motion.last));
+  motion.last=now;
+  const p=Math.min(1,motion.elapsed/duration),eased=p*p*(3-2*p);
   body.style.height=(from+(to-from)*eased)+"px";
   if(p===1)settleDisclosure(el,target);else motion.frame=requestAnimationFrame(step);
  }
