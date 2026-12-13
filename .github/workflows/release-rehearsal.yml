@@ -14,6 +14,7 @@ on:
       - qa/gc-winter-03-integrated
       - qa/g-calendar-0.6.0-compact-editor
       - qa/g-calendar-seasonal14
+      - qa/g-calendar-smooth-disclosures
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,10 +53,13 @@ jobs:
           mkdir -p /tmp/g-calendar-source-proof
           git archive 50b7e5a566227c11b49d11ff44010444b4f7d9e8 calendar | tar -x -C /tmp/g-calendar-source-proof
           python3 tools/integrate-seasonal14.py /tmp/g-calendar-source-proof design/seasonal-edge-14.zip 0.6.0+4 0.6.0+6
-          diff -r calendar /tmp/g-calendar-source-proof/calendar
+          mkdir -p /tmp/g-calendar-season14-stable
+          git archive bd32e6ba215e180b6b97852803db469fdb080ffd calendar | tar -x -C /tmp/g-calendar-season14-stable
+          diff -r /tmp/g-calendar-season14-stable/calendar /tmp/g-calendar-source-proof/calendar
+          cmp calendar/seasonal.mjs /tmp/g-calendar-source-proof/calendar/seasonal.mjs
           echo 'PASS exact source extraction and reproducible integrated bytes'
-          node tools/package-release.mjs 0.6.0+6 /tmp/g-cal-stage-1
-          node tools/package-release.mjs 0.6.0+6 /tmp/g-cal-stage-2
+          node tools/package-release.mjs 0.6.0+7 /tmp/g-cal-stage-1
+          node tools/package-release.mjs 0.6.0+7 /tmp/g-cal-stage-2
           diff -r calendar /tmp/g-cal-stage-1/calendar
           diff -r calendar /tmp/g-cal-stage-2/calendar
           diff -r /tmp/g-cal-stage-1 /tmp/g-cal-stage-2
@@ -96,7 +100,7 @@ jobs:
           set -euo pipefail
           test "$(cat /tmp/g-cal-provenance/g-cal-candidate-sha)" = "$GITHUB_SHA"
           diff -r calendar /tmp/g-cal-stage-1/calendar
-          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; const actual=await inspect('/tmp/g-cal-stage-1/calendar','0.6.0+6'); assert.deepEqual(actual.manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
+          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; const actual=await inspect('/tmp/g-cal-stage-1/calendar','0.6.0+7'); assert.deepEqual(actual.manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
       - name: Prepare locked dependencies and immutable browser image
         run: |
           set -euo pipefail
@@ -106,6 +110,8 @@ jobs:
           docker pull --platform linux/amd64 "$image"
           test "$(docker image inspect "$image" --format '{{.Id}} {{.Os}} {{.Architecture}}')" = 'sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 linux amd64'
           mkdir -p /tmp/g-calendar-before /tmp/g-calendar-contrast-base /tmp/g-calendar-published-base /tmp/g-calendar-advanced-base /tmp/g-calendar-editor-base /tmp/g-calendar-winter-base
+          mkdir -p /tmp/g-calendar-smooth-base
+          git archive bd32e6ba215e180b6b97852803db469fdb080ffd calendar | tar -x -C /tmp/g-calendar-smooth-base
           mkdir -p /tmp/g-calendar-season14-base /tmp/g-calendar-season14-reference
           git archive 50b7e5a566227c11b49d11ff44010444b4f7d9e8 calendar | tar -x -C /tmp/g-calendar-season14-base
           unzip -q design/seasonal-edge-14.zip -d /tmp/g-calendar-season14-reference
@@ -137,6 +143,7 @@ jobs:
             --mount type=bind,src=/tmp/g-calendar-published-base,dst=/tmp/g-calendar-published-base,readonly \
             --mount type=bind,src=/tmp/g-calendar-advanced-base,dst=/tmp/g-calendar-advanced-base,readonly \
             --mount type=bind,src=/tmp/g-calendar-editor-base,dst=/tmp/g-calendar-editor-base,readonly \
+            --mount type=bind,src=/tmp/g-calendar-smooth-base,dst=/tmp/g-calendar-smooth-base,readonly \
             --mount type=bind,src=/tmp/g-calendar-season14-base,dst=/tmp/g-calendar-season14-base,readonly \
             --mount type=bind,src=/tmp/g-calendar-season14-reference,dst=/tmp/g-calendar-season14-reference,readonly \
             --mount type=bind,src=/tmp/g-calendar-compact-base,dst=/tmp/g-calendar-compact-base,readonly \
@@ -145,25 +152,25 @@ jobs:
             --mount type=bind,src=/tmp/g-calendar-key.pem,dst=/tmp/g-calendar-key.pem,readonly \
             --mount type=bind,src=/tmp/g-calendar-cert.pem,dst=/tmp/g-calendar-cert.pem,readonly \
             --entrypoint node sha256:07625bb0f130786b63a5f8d0a01ae8366633f044fdd1d322f4e17d891e40eb38 \
-            calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar /tmp/g-calendar-contrast-base/calendar /tmp/g-calendar-published-base/calendar /tmp/g-calendar-advanced-base/calendar /tmp/g-calendar-editor-base/calendar /tmp/g-calendar-winter-base/calendar /tmp/g-calendar-compact-base/calendar /tmp/g-calendar-season14-base/calendar /tmp/g-calendar-season14-reference
+            calendar-qa/visual.mjs /tmp/g-calendar-before/calendar /tmp/g-cal-stage-1/calendar /tmp/g-calendar-contrast-base/calendar /tmp/g-calendar-published-base/calendar /tmp/g-calendar-advanced-base/calendar /tmp/g-calendar-editor-base/calendar /tmp/g-calendar-winter-base/calendar /tmp/g-calendar-compact-base/calendar /tmp/g-calendar-season14-base/calendar /tmp/g-calendar-season14-reference /tmp/g-calendar-smooth-base/calendar
       - name: Confirm tested package was not modified
         run: |
           set -euo pipefail
           diff -r calendar /tmp/g-cal-stage-1/calendar
-          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; assert.deepEqual((await inspect('/tmp/g-cal-stage-1/calendar','0.6.0+6')).manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
+          node --input-type=module -e "import {inspect} from './tools/package-release.mjs'; import {readFile} from 'node:fs/promises'; import assert from 'node:assert/strict'; assert.deepEqual((await inspect('/tmp/g-cal-stage-1/calendar','0.6.0+7')).manifest,JSON.parse(await readFile('/tmp/g-cal-stage-1/release-manifest.json','utf8')));"
       - name: Independent recovery archive of tested source and build
         run: |
           set -euo pipefail
           mkdir -p /tmp/g-calendar-recovery/source /tmp/g-calendar-recovery/build
           git archive HEAD calendar calendar-qa tests tools docs design .github/workflows AGENTS.md | tar -x -C /tmp/g-calendar-recovery/source
           cp -a /tmp/g-cal-stage-1/. /tmp/g-calendar-recovery/build/
-          printf '# G Calendar 0.6.0+6\nTested SHA: %s\nRestore: serve build/calendar via HTTPS (or localhost); do not clear user IndexedDB. To rebuild: cd source; node tools/package-release.mjs 0.6.0+6 /tmp/g-calendar-restore (new directory). Run Node tests with node --test tests/*.test.mjs; use release-rehearsal.yml and locked Playwright image for browser verification. Original approved source: design/seasonal-edge-14.zip. Do not publish without verifying SHA-256 and passing mandatory checks.\n' "$GITHUB_SHA" > /tmp/g-calendar-recovery/RECOVERY.md
+          printf '# G Calendar 0.6.0+7\nTested SHA: %s\nRestore: serve build/calendar via HTTPS (or localhost); do not clear user IndexedDB. To rebuild: cd source; node tools/package-release.mjs 0.6.0+7 /tmp/g-calendar-restore (new directory). Run Node tests with node --test tests/*.test.mjs; use release-rehearsal.yml and locked Playwright image for browser verification. Original approved source: design/seasonal-edge-14.zip. Do not publish without verifying SHA-256 and passing mandatory checks.\n' "$GITHUB_SHA" > /tmp/g-calendar-recovery/RECOVERY.md
           (cd /tmp/g-calendar-recovery && zip -q -r /tmp/g-calendar-recovery.zip source build RECOVERY.md)
           (cd /tmp && sha256sum g-calendar-recovery.zip > g-calendar-recovery.zip.sha256)
       - uses: actions/upload-artifact@v4
         if: success()
         with:
-          name: calendar-0.6.0+6-independent-recovery
+          name: calendar-0.6.0+7-independent-recovery
           path: |
             /tmp/g-calendar-recovery.zip
             /tmp/g-calendar-recovery.zip.sha256

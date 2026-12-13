@@ -1,10 +1,10 @@
-import {createSeasonalController} from "./seasonal.mjs?v=0.6.0+6";
-import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink} from "./core.mjs?v=0.6.0+6";
-import {shiftDay} from "./core.mjs?v=0.6.0+6";
-import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+6";
-import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+6";
-import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+6";
-import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+6";
+import {createSeasonalController} from "./seasonal.mjs?v=0.6.0+7";
+import {localToday,validDate,monthGrid,weekGrid,moveDate,CATEGORIES,validateEvent,eventsFor,searchEvents,timeline,REPEATS,monthEventCounts,occursOn,editOccurrence,timeLabel,QUICK_CATEGORIES,eventPreset,safeEventLink} from "./core.mjs?v=0.6.0+7";
+import {shiftDay} from "./core.mjs?v=0.6.0+7";
+import {dayMarkers,summaryText,readView,serializeView,emptyAgenda,draftSignature,swipeDirection} from "./ui.mjs?v=0.6.0+7";
+import {openStorage,LEGACY_KEY} from "./storage.mjs?v=0.6.0+7";
+import {makeBackup,readBackup,mergeBackup,MAX_BACKUP_BYTES} from "./backup.mjs?v=0.6.0+7";
+import {createUpdatePoller,UPDATE_INTERVAL} from "./update.mjs?v=0.6.0+7";
 
 const ICON_PATHS={"right":"M8.5 5 15.5 12l-7 7","circle":"M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16","search":"M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21"};
 function uiIcon(name,cls){const ns="http://www.w3.org/2000/svg",s=document.createElementNS(ns,"svg"),p=document.createElementNS(ns,"path");for(const [k,v] of Object.entries({class:cls,"aria-hidden":"true",focusable:"false",width:"24",height:"24",viewBox:"0 0 24 24",fill:"none",stroke:"currentColor","stroke-width":"1.8","stroke-linecap":"round","stroke-linejoin":"round"}))s.setAttribute(k,v);p.setAttribute("d",ICON_PATHS[name]);s.append(p);return s}
@@ -94,15 +94,45 @@ function syncExtended(){const repeat=$("repeat").value;$("repeatSummary").textCo
  $("repeat").disabled=busy||$("scope").value==="single";$("repeatUntil").disabled=busy||repeat==="none";$("repeatHint").textContent=repeat==="monthly"||repeat==="yearly"?"Если такой даты нет, повтор пропускается.":repeat==="weekdays"?"Понедельник — пятница.":"";
 }
 function currentDraft(){return draftSignature({place:$("place").value,link:$("link").value,scope:$("scope").value,endDate:$("endDate").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value,title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}
+// Animate the real disclosure height; preserve native details, keyboard access and form values.
+const disclosureMotion=matchMedia("(prefers-reduced-motion: reduce)"),disclosures=new Map();
+function settleDisclosure(el,open){
+ const state=disclosures.get(el);if(!state){el.open=open;return}
+ state.animation?.cancel();state.animation=null;state.target=open;el.open=open;el.style.removeProperty("height");el.removeAttribute("data-disclosure-motion");el.removeAttribute("data-disclosure-target");
+ for(const child of state.children)child.inert=false;
+}
+function animateDisclosure(el,state){
+ const target=!(state.animation?state.target:el.open);
+ if(disclosureMotion.matches||typeof el.animate!=="function"){settleDisclosure(el,target);return}
+ const from=el.getBoundingClientRect().height;
+ state.animation?.cancel();state.animation=null;el.style.removeProperty("height");
+ // Native close is deferred until the visible collapse ends. Measure closed geometry without toggling the open attribute.
+ if(target)el.open=true;
+ const computed=getComputedStyle(el),summary=el.querySelector("summary");
+ const closed=summary.getBoundingClientRect().height+parseFloat(computed.paddingTop)+parseFloat(computed.borderTopWidth)+parseFloat(computed.borderBottomWidth)+(el.classList.contains("event-options")?0:parseFloat(computed.paddingBottom));
+ const to=target?el.getBoundingClientRect().height:closed;
+ if(!target&&state.children.some(c=>c.contains(document.activeElement)))summary.focus({preventScroll:true});
+ for(const child of state.children)child.inert=!target;
+ state.target=target;el.dataset.disclosureMotion="true";el.dataset.disclosureTarget=String(target);el.style.height=to+"px";
+ if(Math.abs(from-to)<1){settleDisclosure(el,target);return}
+ const animation=el.animate([{height:from+"px"},{height:to+"px"}],{duration:target?320:270,easing:target?"cubic-bezier(.22,.76,.24,1)":"cubic-bezier(.32,.04,.25,1)"});
+ state.animation=animation;animation.onfinish=()=>{if(state.animation===animation)settleDisclosure(el,target)};
+ animation.oncancel=()=>{if(state.animation===animation)settleDisclosure(el,target)};
+}
+for(const id of ["eventOptions","eventDetails","appearancePanel","dataPanel"]){
+ const el=$(id),summary=el.querySelector("summary"),state={animation:null,target:el.open,children:[...el.children].filter(c=>c!==summary)};disclosures.set(el,state);
+ summary.addEventListener("click",e=>{if(e.defaultPrevented||e.button!==0)return;e.preventDefault();animateDisclosure(el,state)});
+}
+disclosureMotion.addEventListener("change",()=>{if(disclosureMotion.matches)for(const [el,state] of disclosures)if(state.animation)settleDisclosure(el,state.target)});
 const sheet=$("editor"),sheetHandle=$("sheetHandle"),sheetBackground=document.querySelector("main");
-let sheetDrag=null,sheetClosing=false,sheetTimer=null,sheetTransition=null,sheetPreviousInert=false;
+let sheetDrag=null,sheetClosing=false,sheetTimer=null,sheetTransition=null,sheetPreviousInert=false,sheetOpenFrame=0,sheetDone=null;
 function resetSheetDrag(){
  const drag=sheetDrag;sheetDrag=null;
  if(drag&&sheetHandle.hasPointerCapture(drag.id))sheetHandle.releasePointerCapture(drag.id);
  sheet.classList.remove("sheet-dragging");sheet.style.setProperty("--sheet-y","0px");
 }
 function cleanupSheet(){
- clearTimeout(sheetTimer);sheetTimer=null;
+ clearTimeout(sheetTimer);sheetTimer=null;if(sheetOpenFrame)cancelAnimationFrame(sheetOpenFrame);sheetOpenFrame=0;
  if(sheetTransition)sheet.removeEventListener("transitionend",sheetTransition);
  sheetTransition=null;sheetClosing=false;resetSheetDrag();sheet.classList.remove("sheet-enter","sheet-closing");
  sheetBackground.inert=sheetPreviousInert;document.body.classList.remove("event-sheet-open");
@@ -111,16 +141,20 @@ function closeSheetNow(){
  if(!sheet.open)return;
  // Native modal still blocks background until close(); restore explicit inert synchronously
  // so focus restoration and the next interaction do not race the queued close event.
- cleanupSheet();sheet.close();seasonalController.sync();
+ const done=sheetDone;sheetDone=null;for(const [el,state] of disclosures)if(sheet.contains(el)&&state.animation)settleDisclosure(el,state.target);cleanupSheet();sheet.close();seasonalController.sync();done?.();
 }
 function finishSheetClose(){if(sheetClosing)closeSheetNow()}
 function animateSheetClose(){
  if(!sheet.open||sheetClosing)return;
- sheetClosing=true;resetSheetDrag();sheet.classList.remove("sheet-enter");
- if(matchMedia("(prefers-reduced-motion: reduce)").matches){finishSheetClose();return}
+ sheetClosing=true;if(sheetOpenFrame)cancelAnimationFrame(sheetOpenFrame);sheetOpenFrame=0;
+ // Start from the current drag/transition position rather than jumping back to rest.
+ const y=new DOMMatrixReadOnly(getComputedStyle(sheet).transform).m42;
+ resetSheetDrag();sheet.style.setProperty("--sheet-y",Math.max(0,y)+"px");sheet.classList.remove("sheet-enter");void sheet.offsetHeight;
+ if(disclosureMotion.matches){finishSheetClose();return}
  sheetTransition=e=>{if(e.target===sheet&&e.propertyName==="transform")finishSheetClose()};
- sheet.addEventListener("transitionend",sheetTransition);sheet.classList.add("sheet-closing");sheetTimer=setTimeout(finishSheetClose,400);
+ sheet.addEventListener("transitionend",sheetTransition);sheet.classList.add("sheet-closing");sheetTimer=setTimeout(finishSheetClose,440);
 }
+function closeSavedSheet(){return new Promise(resolve=>{if(!sheet.open){resolve();return}sheetDone=resolve;animateSheetClose()})}
 function requestEditorClose(){
  if(busy||sheetClosing||!sheet.open){resetSheetDrag();return}
  if(initialDraft!==currentDraft()&&!confirm("Закрыть без сохранения изменений?")){resetSheetDrag();return}
@@ -130,7 +164,7 @@ function presentSheet(){
  if(sheet.open||sheetClosing)return;
  sheetPreviousInert=sheetBackground.inert;sheet.classList.add("sheet-enter");sheet.showModal();sheetBackground.inert=true;document.body.classList.add("event-sheet-open");
  sheet.scrollTop=0;seasonalController.sync();void sheet.offsetHeight;
- requestAnimationFrame(()=>{if(sheet.open&&!sheetClosing)sheet.classList.remove("sheet-enter")});
+ if(disclosureMotion.matches){sheet.classList.remove("sheet-enter");return}sheetOpenFrame=requestAnimationFrame(()=>{sheetOpenFrame=requestAnimationFrame(()=>{sheetOpenFrame=0;if(sheet.open&&!sheetClosing)sheet.classList.remove("sheet-enter")})});
 }
 sheet.addEventListener("close",()=>{if(!sheet.open){cleanupSheet();seasonalController.sync()}});
 sheetHandle.addEventListener("pointerdown",e=>{
@@ -146,12 +180,12 @@ sheetHandle.addEventListener("pointermove",e=>{
 sheetHandle.addEventListener("pointerup",e=>{
  if(sheetDrag?.id!==e.pointerId)return;
  const dy=Math.max(0,e.clientY-sheetDrag.y),dx=Math.abs(e.clientX-sheetDrag.x),close=dy>=Math.min(120,sheet.offsetHeight*.24)&&dy>dx*1.2;
- resetSheetDrag();if(close)requestEditorClose();
+ if(close)requestEditorClose();else resetSheetDrag();
 });
 for(const event of ["pointercancel","lostpointercapture"])sheetHandle.addEventListener(event,e=>{if(sheetDrag?.id===e.pointerId)resetSheetDrag()});
 sheetHandle.addEventListener("click",e=>{if(e.detail!==0)return;requestEditorClose()});
 
-function openEditor(e=null,instance=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;occurrenceDate=e?.repeat&&instance&&occursOn(e,instance)?instance:null;$("scope").value="series";$("scopeRow").hidden=!occurrenceDate;$("scope").disabled=busy||!occurrenceDate;$("editorTitle").textContent=e?.repeat?"Редактирование серии":e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("place").value=e?.place??"";$("link").value=e?.link??"";$("eventDetails").open=!!(e?.place||e?.link);syncEventLink();$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";$("endDate").value=e?.endDate??"";$("repeat").value=e?.repeat??"none";$("repeatUntil").value=e?.repeatUntil??"";$("eventOptions").open=!!(e?.repeat||e?.endDate);$("seriesNotice").hidden=!e?.repeat;$("seriesNotice").textContent="Изменения относятся ко всей серии. Ранее изменённые отдельные события остаются самостоятельными.";$("remove").textContent=e?.repeat?"Удалить всю серию":"Удалить событие";syncExtended();paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
+function openEditor(e=null,instance=null){if(busy||blocked||sheet.open||sheetClosing)return;editing=e?.id??null;occurrenceDate=e?.repeat&&instance&&occursOn(e,instance)?instance:null;$("scope").value="series";$("scopeRow").hidden=!occurrenceDate;$("scope").disabled=busy||!occurrenceDate;$("editorTitle").textContent=e?.repeat?"Редактирование серии":e?"Редактирование":"Новое событие";$("title").value=e?.title??"";$("date").value=e?.date??selected;$("start").value=e?.start??"09:00";$("end").value=e?.end??"10:00";$("note").value=e?.note??"";$("place").value=e?.place??"";$("link").value=e?.link??"";settleDisclosure($("eventDetails"),!!(e?.place||e?.link));syncEventLink();$("allDay").checked=e?.allDay??false;$("category").value=e?.category??"general";$("endDate").value=e?.endDate??"";$("repeat").value=e?.repeat??"none";$("repeatUntil").value=e?.repeatUntil??"";settleDisclosure($("eventOptions"),!!(e?.repeat||e?.endDate));$("seriesNotice").hidden=!e?.repeat;$("seriesNotice").textContent="Изменения относятся ко всей серии. Ранее изменённые отдельные события остаются самостоятельными.";$("remove").textContent=e?.repeat?"Удалить всю серию":"Удалить событие";syncExtended();paintCategories();editorContext();toggleTime();syncEditorNumbers();$("error").textContent="";$("remove").hidden=!e;initialDraft=currentDraft();presentSheet()}
 $("scope").addEventListener("change",()=>{
  const original=events.find(e=>e.id===editing);if(!original?.repeat||!occurrenceDate)return;
  const single=$("scope").value==="single";
@@ -167,7 +201,7 @@ $("repeat").addEventListener("change",()=>{if($("repeat").value==="none")$("repe
 for(const [id,title] of Object.entries(CATEGORIES)){for(const target of ["category","filter"]){const o=node("option","",title);o.value=id;$(target).append(o)}if(!QUICK_CATEGORIES.includes(id))continue;const chip=node("button","category-chip cat-"+id,title);chip.type="button";chip.dataset.category=id;chip.onclick=()=>{$("category").value=id;paintCategories()};$("categoryChoices").append(chip)}
 function syncEventLink(){const a=$("openEventLink");try{const url=safeEventLink($("link").value.trim());a.hidden=!url;if(url)a.href=url;else a.removeAttribute("href")}catch{a.hidden=true;a.removeAttribute("href")}}
 $("link").addEventListener("input",syncEventLink);
-$("category").onchange=()=>{paintCategories();const preset=eventPreset($("category").value);if(preset&&!editing){$("allDay").checked=true;$("repeat").value=preset.repeat;$("repeatUntil").value="";$("endDate").value="";$("eventOptions").open=true;toggleTime();syncExtended()}};
+$("category").onchange=()=>{paintCategories();const preset=eventPreset($("category").value);if(preset&&!editing){$("allDay").checked=true;$("repeat").value=preset.repeat;$("repeatUntil").value="";$("endDate").value="";settleDisclosure($("eventOptions"),true);toggleTime();syncExtended()}};
 $("date").onchange=editorContext;$("clearFilters").onclick=()=>{$("search").value="";$("filter").value="all";render()};
 // Virtual rows keep the entire supported year range scrollable without thousands of DOM nodes.
 const WHEEL_ROW=34,WHEEL_MONTHS=["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"];
@@ -315,9 +349,9 @@ modeNav.onclick=e=>{
  cancelModePreview();if(b.dataset.mode!==mode){pulse(e);setMode(b.dataset.mode)}
 };$("search").oninput=render;$("filter").onchange=render;$("allDay").onchange=toggleTime;
 $("prev").onclick=e=>{if(move(-1))pulse(e)};$("next").onclick=e=>{if(move(1))pulse(e)};$("today").onclick=e=>{const d=localToday();if(d!==selected)pulse(e);select(d)};$("add").onclick=()=>openEditor();$("cancel").onclick=requestEditorClose;
-$("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const single=$("scope").value==="single"&&!!occurrenceDate;const original=editing?events.find(x=>x.id===editing):null;if(editing&&!original)throw Error("Событие уже удалено");const e=validateEvent({id:single?crypto.randomUUID():editing??crypto.randomUUID(),excludedDates:single?undefined:original?.excludedDates,place:$("place").value,link:$("link").value.trim(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value,endDate:$("endDate").value||$("date").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});if(original?.repeat&&!confirm(single?"Изменить только выбранное повторение?":"Изменить всю серию событий?"))return;const target=!single&&editing&&occursOn(e,selected)?selected:e.date;await persist(single?editOccurrence(events,editing,occurrenceDate,e):editing?events.map(x=>x.id===editing?e:x):[...events,e]);closeSheetNow();$("search").value="";$("filter").value="all";select(target)}catch(e){$("eventOptions").open=true;$("error").textContent=e.message}})};
+$("form").onsubmit=ev=>{ev.preventDefault();if(sheetClosing)return;void operation(async()=>{try{const single=$("scope").value==="single"&&!!occurrenceDate;const original=editing?events.find(x=>x.id===editing):null;if(editing&&!original)throw Error("Событие уже удалено");const e=validateEvent({id:single?crypto.randomUUID():editing??crypto.randomUUID(),excludedDates:single?undefined:original?.excludedDates,place:$("place").value,link:$("link").value.trim(),title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value,endDate:$("endDate").value||$("date").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value||null});if(original?.repeat&&!confirm(single?"Изменить только выбранное повторение?":"Изменить всю серию событий?"))return;const target=!single&&editing&&occursOn(e,selected)?selected:e.date;await persist(single?editOccurrence(events,editing,occurrenceDate,e):editing?events.map(x=>x.id===editing?e:x):[...events,e]);await closeSavedSheet();$("search").value="";$("filter").value="all";select(target)}catch(e){settleDisclosure($("eventOptions"),true);$("error").textContent=e.message}})};
 $("editor").addEventListener("cancel",e=>{e.preventDefault();requestEditorClose()});
-$("remove").onclick=()=>{const single=$("scope").value==="single"&&!!occurrenceDate;if(sheetClosing||busy||!editing||!confirm(single?"Удалить только выбранное повторение?":events.find(e=>e.id===editing)?.repeat?"Удалить всю серию и все её повторения? Отдельно изменённые события останутся.":"Удалить событие?"))return;void operation(async()=>{try{await persist(single?editOccurrence(events,editing,occurrenceDate):events.filter(e=>e.id!==editing));closeSheetNow();render()}catch(e){$("error").textContent=e.message}})};
+$("remove").onclick=()=>{const single=$("scope").value==="single"&&!!occurrenceDate;if(sheetClosing||busy||!editing||!confirm(single?"Удалить только выбранное повторение?":events.find(e=>e.id===editing)?.repeat?"Удалить всю серию и все её повторения? Отдельно изменённые события останутся.":"Удалить событие?"))return;void operation(async()=>{try{await persist(single?editOccurrence(events,editing,occurrenceDate):events.filter(e=>e.id!==editing));await closeSavedSheet();render()}catch(e){$("error").textContent=e.message}})};
 window.addEventListener("storage",e=>{if(e.key===SIGNAL||e.key===null)void refresh();if(e.key===LEGACY_KEY&&snapshot)status("Старое приложение изменило прежнее хранилище. Эти изменения не перенесены автоматически; закрой старую версию.")});
 window.addEventListener("focus",()=>refresh());document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")void refresh()});
 $("exportBackup").onclick=()=>{void operation(async()=>{try{const latest=await store.read();const raw=makeBackup(latest.events),url=URL.createObjectURL(new Blob([raw],{type:"application/json"})),link=node("a");link.href=url;link.download="g-calendar-"+localToday()+".json";document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);status("Резервная копия подготовлена. Проверь сохранение файла в браузере.")}catch(e){status(e.message)}})};
