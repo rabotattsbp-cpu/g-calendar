@@ -99,38 +99,32 @@ const disclosureMotion=matchMedia("(prefers-reduced-motion: reduce)"),disclosure
 function cancelDisclosure(state){if(state.animation){cancelAnimationFrame(state.animation.frame);state.animation=null}}
 function settleDisclosure(el,open){
  const state=disclosures.get(el);if(!state){el.open=open;return}
- cancelDisclosure(state);state.target=open;el.open=open;el.style.removeProperty("height");el.removeAttribute("data-disclosure-motion");el.removeAttribute("data-disclosure-target");
- for(const child of state.children)child.inert=false;
+ cancelDisclosure(state);state.target=open;el.open=open;state.body.style.removeProperty("height");el.removeAttribute("data-disclosure-motion");el.removeAttribute("data-disclosure-target");state.body.inert=!open;
 }
 function animateDisclosure(el,state){
  const target=!(state.animation?state.target:el.open);
  if(disclosureMotion.matches){settleDisclosure(el,target);return}
- const from=el.getBoundingClientRect().height;
+ const body=state.body,from=el.open?body.getBoundingClientRect().height:0;
  cancelDisclosure(state);
- // Pin the current height before opening the native disclosure. No expanded layout can paint between these writes.
- el.dataset.disclosureMotion="true";el.dataset.disclosureTarget=String(target);el.style.height=from+"px";
+ // Animate an ordinary block inside details, not the native disclosure box.
+ body.style.height=from+"px";el.dataset.disclosureMotion="true";el.dataset.disclosureTarget=String(target);
  if(target)el.open=true;
- const computed=getComputedStyle(el),summary=el.querySelector("summary");
- const closed=summary.getBoundingClientRect().height+parseFloat(computed.paddingTop)+parseFloat(computed.borderTopWidth)+parseFloat(computed.borderBottomWidth)+(el.classList.contains("event-options")?0:parseFloat(computed.paddingBottom));
- let to=closed;
- if(target){el.style.removeProperty("height");to=el.getBoundingClientRect().height;el.style.height=from+"px"}
- if(!target&&state.children.some(c=>c.contains(document.activeElement)))summary.focus({preventScroll:true});
- for(const child of state.children)child.inert=!target;
- state.target=target;
+ const to=target?body.scrollHeight:0;
+ if(!target&&body.contains(document.activeElement))el.querySelector("summary").focus({preventScroll:true});
+ body.inert=!target;state.target=target;
  if(Math.abs(from-to)<1){settleDisclosure(el,target);return}
  const motion={frame:0,start:null},duration=target?320:270;state.animation=motion;
  function step(now){
   if(state.animation!==motion)return;
   if(motion.start===null)motion.start=now;
-  const p=Math.min(1,Math.max(0,(now-motion.start)/duration));
-  const eased=target?1-Math.pow(1-p,3):p*p*(3-2*p);
-  el.style.height=(from+(to-from)*eased)+"px";
+  const p=Math.min(1,Math.max(0,(now-motion.start)/duration)),eased=target?1-Math.pow(1-p,3):p*p*(3-2*p);
+  body.style.height=(from+(to-from)*eased)+"px";
   if(p===1)settleDisclosure(el,target);else motion.frame=requestAnimationFrame(step);
  }
  motion.frame=requestAnimationFrame(step);
 }
 for(const id of ["eventOptions","eventDetails","appearancePanel","dataPanel"]){
- const el=$(id),summary=el.querySelector("summary"),state={animation:null,target:el.open,children:[...el.children].filter(c=>c!==summary)};disclosures.set(el,state);
+ const el=$(id),summary=el.querySelector("summary"),body=el.querySelector(".disclosure-content"),state={animation:null,target:el.open,body};disclosures.set(el,state);body.inert=!el.open;
  summary.addEventListener("click",e=>{if(e.defaultPrevented||e.button!==0)return;e.preventDefault();animateDisclosure(el,state)});
 }
 disclosureMotion.addEventListener("change",()=>{if(disclosureMotion.matches)for(const [el,state] of disclosures)if(state.animation)settleDisclosure(el,state.target)});
