@@ -96,28 +96,38 @@ function syncExtended(){const repeat=$("repeat").value;$("repeatSummary").textCo
 function currentDraft(){return draftSignature({place:$("place").value,link:$("link").value,scope:$("scope").value,endDate:$("endDate").value,repeat:$("repeat").value,repeatUntil:$("repeatUntil").value,title:$("title").value,date:$("date").value,start:$("start").value,end:$("end").value,note:$("note").value,allDay:$("allDay").checked,category:$("category").value})}
 // Animate the real disclosure height; preserve native details, keyboard access and form values.
 const disclosureMotion=matchMedia("(prefers-reduced-motion: reduce)"),disclosures=new Map();
+function cancelDisclosure(state){if(state.animation){cancelAnimationFrame(state.animation.frame);state.animation=null}}
 function settleDisclosure(el,open){
  const state=disclosures.get(el);if(!state){el.open=open;return}
- state.animation?.cancel();state.animation=null;state.target=open;el.open=open;el.style.removeProperty("height");el.removeAttribute("data-disclosure-motion");el.removeAttribute("data-disclosure-target");
+ cancelDisclosure(state);state.target=open;el.open=open;el.style.removeProperty("height");el.removeAttribute("data-disclosure-motion");el.removeAttribute("data-disclosure-target");
  for(const child of state.children)child.inert=false;
 }
 function animateDisclosure(el,state){
  const target=!(state.animation?state.target:el.open);
- if(disclosureMotion.matches||typeof el.animate!=="function"){settleDisclosure(el,target);return}
+ if(disclosureMotion.matches){settleDisclosure(el,target);return}
  const from=el.getBoundingClientRect().height;
- state.animation?.cancel();state.animation=null;el.style.removeProperty("height");
- // Native close is deferred until the visible collapse ends. Measure closed geometry without toggling the open attribute.
+ cancelDisclosure(state);
+ // Pin the current height before opening the native disclosure. No expanded layout can paint between these writes.
+ el.dataset.disclosureMotion="true";el.dataset.disclosureTarget=String(target);el.style.height=from+"px";
  if(target)el.open=true;
  const computed=getComputedStyle(el),summary=el.querySelector("summary");
  const closed=summary.getBoundingClientRect().height+parseFloat(computed.paddingTop)+parseFloat(computed.borderTopWidth)+parseFloat(computed.borderBottomWidth)+(el.classList.contains("event-options")?0:parseFloat(computed.paddingBottom));
- const to=target?el.getBoundingClientRect().height:closed;
+ let to=closed;
+ if(target){el.style.removeProperty("height");to=el.getBoundingClientRect().height;el.style.height=from+"px"}
  if(!target&&state.children.some(c=>c.contains(document.activeElement)))summary.focus({preventScroll:true});
  for(const child of state.children)child.inert=!target;
- state.target=target;el.dataset.disclosureMotion="true";el.dataset.disclosureTarget=String(target);el.style.height=to+"px";
+ state.target=target;
  if(Math.abs(from-to)<1){settleDisclosure(el,target);return}
- const animation=el.animate([{height:from+"px"},{height:to+"px"}],{duration:target?320:270,easing:target?"cubic-bezier(.22,.76,.24,1)":"cubic-bezier(.32,.04,.25,1)"});
- state.animation=animation;animation.onfinish=()=>{if(state.animation===animation)settleDisclosure(el,target)};
- animation.oncancel=()=>{if(state.animation===animation)settleDisclosure(el,target)};
+ const motion={frame:0,start:null},duration=target?320:270;state.animation=motion;
+ function step(now){
+  if(state.animation!==motion)return;
+  if(motion.start===null)motion.start=now;
+  const p=Math.min(1,Math.max(0,(now-motion.start)/duration));
+  const eased=target?1-Math.pow(1-p,3):p*p*(3-2*p);
+  el.style.height=(from+(to-from)*eased)+"px";
+  if(p===1)settleDisclosure(el,target);else motion.frame=requestAnimationFrame(step);
+ }
+ motion.frame=requestAnimationFrame(step);
 }
 for(const id of ["eventOptions","eventDetails","appearancePanel","dataPanel"]){
  const el=$(id),summary=el.querySelector("summary"),state={animation:null,target:el.open,children:[...el.children].filter(c=>c!==summary)};disclosures.set(el,state);
