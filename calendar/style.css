@@ -338,3 +338,24 @@ main{position:relative;z-index:1}
 #seasonTitleEdge[hidden]{display:none}
 #seasonTitleEdge>.gc-season-edge{position:absolute;inset:0;pointer-events:none}
 #seasonNote:empty{display:none}
+
+/* iPhone-like disclosure motion, with native controls retained. */
+[data-disclosure-motion]{overflow:hidden;overflow-anchor:none}
+#editor{overflow-anchor:none}
+@media(prefers-reduced-motion:no-preference){
+ #editor[open]{transition:transform 340ms cubic-bezier(.22,.76,.24,1)}
+ #editor[open].sheet-dragging{transition:none}
+ #editor::backdrop{transition:opacity 300ms ease-out}
+ .data-panel summary .control-icon,.event-options summary::after{transition:transform 270ms cubic-bezier(.22,.76,.24,1)}
+}
+.data-panel[data-disclosure-target="false"] summary .control-icon{transform:rotate(0deg)}
+#editor .event-options[data-disclosure-target="false"] summary::after{transform:rotate(-45deg)}
+
+/* Native details remains semantic; only its ordinary inner block changes height. */
+.disclosure-content{display:flow-root;min-height:0;box-sizing:border-box}
+[data-disclosure-motion]>.disclosure-content{overflow:hidden}
+#editor .event-options[open]{padding-bottom:0}
+#editor .event-options>.disclosure-content{padding-bottom:8px}
+#editor .event-options[data-disclosure-motion]>.disclosure-content{padding-bottom:0}
+#editor .event-options>.disclosure-content::after{content:"";display:block;height:8px}
+#editor .event-options>.disclosure-content{padding-bottom:0}
